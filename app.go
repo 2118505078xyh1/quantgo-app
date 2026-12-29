@@ -147,10 +147,11 @@ func bodyFor(snap quant.Snapshot, refresh func()) core.Node {
 			},
 		}
 	}
-	children := make([]core.Node, 0, len(snap.Assets)+2)
+	children := make([]core.Node, 0, len(snap.Assets)+3)
 	if snap.FetchedAt != "" {
 		children = append(children, core.Text{Content: "数据快照：" + snap.FetchedAt, Style: core.Style{FontSize: 11, Color: cMuted}})
 	}
+	children = append(children, portfolioCard(snap.Portfolio))
 	for _, a := range snap.Assets {
 		children = append(children, assetCard(a))
 	}
@@ -180,6 +181,136 @@ func pctColor(v float64) core.Color {
 		return cRed
 	}
 	return cGreen
+}
+
+// regimeColor 状态灯配色：进攻=绿、中性=金、防御=红。
+func regimeColor(r quant.Regime) (bg, border, fg core.Color) {
+	switch r {
+	case quant.RegimeAttack:
+		return core.RGB(0x12291c), core.RGB(0x23b26b), core.RGB(0x6ee7a8)
+	case quant.RegimeDefense:
+		return core.RGB(0x33161b), cRed, core.RGB(0xff9c9c)
+	default:
+		return core.RGB(0x2b2712), cGold, core.RGB(0xf5cd8e)
+	}
+}
+
+// portfolioCard 组合层（四层框架）卡片：状态灯、指标、两条腿、年度胜率表。
+func portfolioCard(p quant.PortfolioResult) core.Node {
+	if p.Error != "" {
+		return core.View{
+			TestID: "card-portfolio",
+			Style:  core.Style{Background: cCard, BorderWidth: 1, BorderColor: cLine, CornerRadius: 12, Padding: core.All(12), Gap: 6},
+			Children: []core.Node{
+				core.Text{Content: "组合层 · 四层框架", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
+				core.Text{Content: "组合数据错误：" + p.Error, Style: core.Style{FontSize: 12, Color: cRed}},
+			},
+		}
+	}
+	m := p.Metrics
+	bg, border, fg := regimeColor(p.State)
+	head := core.View{
+		Style: core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter, Wrap: core.Wrap},
+		Children: []core.Node{
+			core.Text{Content: "组合层 · 四层框架", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
+			pill("状态灯："+p.StateText, bg, border, fg),
+			pill("敞口 "+pct(p.Exposure), cTile, cLine, cMuted),
+			pill("风险预算 "+pct(p.Budget), cTile, cLine, cMuted),
+			pill("两腿相关 "+num(p.Correlation, 3), cTile, cLine, cMuted),
+			pill(fmt.Sprintf("年度胜率 %d/%d", p.YearWins, p.YearTotal), core.RGB(0x332713), cGold, core.RGB(0xf5cd8e)),
+		},
+	}
+	meta := core.Text{
+		Content: fmt.Sprintf("区间 %s ~ %s（%d 日）· 基准 = 同样资金分配的混合持有", p.Start, p.End, p.Days),
+		Style:   core.Style{FontSize: 11, Color: cMuted},
+	}
+	metricRows := []core.Node{
+		tileRow(
+			tile("组合总收益", pct(m.Total), pctColor(m.Total), 14),
+			tile("混合持有", pct(m.BenchTotal), pctColor(m.BenchTotal), 14),
+		),
+		tileRow(
+			tile("超额", pct(m.Excess), pctColor(m.Excess), 14),
+			tile("年化（组合/基准）", pct(m.CAGR)+" / "+pct(m.BenchCAGR), cText, 11),
+		),
+		tileRow(
+			tile("最大回撤（组合/基准）", pct(m.MDD)+" / "+pct(m.BenchMDD), cText, 11),
+			tile("夏普（组合/基准）", num(m.Sharpe, 2)+" / "+num(m.BenchSharpe, 2), cText, 12),
+		),
+		tileRow(
+			tile("IS 2020-2023", pct(p.IS.Total)+" / "+pct(p.IS.BenchTotal), pctColor(p.IS.Excess), 11),
+			tile("OOS 2024-2026", pct(p.OOS.Total)+" / "+pct(p.OOS.BenchTotal), pctColor(p.OOS.Excess), 11),
+		),
+		tileRow(
+			tile("3 倍成本（压力）", pct(p.Stress.Total)+" / "+pct(p.Stress.BenchTotal), pctColor(p.Stress.Excess), 11),
+			tile("波动目标", pct(p.VolTarget), cText, 13),
+		),
+	}
+
+	// 两条腿
+	var legNodes []core.Node
+	for _, l := range p.Legs {
+		lbg, lb, lfg := regimeColor(l.State)
+		legNodes = append(legNodes,
+			core.View{Style: core.Style{Direction: core.Row, Gap: 6, AlignItems: core.AlignCenter}, Children: []core.Node{
+				core.Text{Content: l.Code + " " + l.Name, Style: core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: cText}},
+				pill(l.StateText, lbg, lb, lfg),
+			}},
+			core.Text{Content: fmt.Sprintf("资金权重 %s · 信号 %s · 年化波动 %s", pct(l.Weight), pct(l.Signal), pct(l.Vol)),
+				Style: core.Style{FontSize: 11, Color: cMuted}},
+			core.Text{Content: fmt.Sprintf("单腿策略 %s vs 自身持有 %s", pct(l.Total), pct(l.BenchTotal)),
+				Style: core.Style{FontSize: 11, Color: pctColor(l.Total - l.BenchTotal)}},
+		)
+	}
+
+	// 状态灯历史（最近 30 日）
+	var stateDots []core.Node
+	ss := p.StateSeries
+	if len(ss) > 30 {
+		ss = ss[len(ss)-30:]
+	}
+	for _, r := range ss {
+		c := cGold
+		if r == quant.RegimeAttack {
+			c = core.RGB(0x23b26b)
+		} else if r == quant.RegimeDefense {
+			c = cRed
+		}
+		stateDots = append(stateDots, core.View{Style: core.Style{Width: core.Pt(4), Height: core.Pt(12), Background: c}})
+	}
+
+	// 年度胜率表
+	yearNodes := []core.Node{tableRow([]cell{{"结果", 0}, {"组合", 0}, {"混合持有", 0}, {"超额", 0}}, []float32{0.7, 1.2, 1.2, 1.2}, true, 11)}
+	for _, y := range p.Yearly {
+		mark := "输"
+		color := cGreen
+		if y.Strategy > y.Bench {
+			mark = "赢"
+			color = cRed
+		}
+		yearNodes = append(yearNodes, tableRow([]cell{
+			{mark, color},
+			{pct(y.Strategy), pctColor(y.Strategy)},
+			{pct(y.Bench), pctColor(y.Bench)},
+			{pct(y.Excess), pctColor(y.Excess)},
+		}, []float32{0.7, 1.2, 1.2, 1.2}, false, 11))
+	}
+
+	cardChildren := []core.Node{
+		head, meta,
+		core.View{Style: core.Style{Gap: 6, Margin: core.Edges{Top: 4}}, Children: metricRows},
+		section("Layer 0/2 · 资产腿与卫星信号", legNodes...),
+		section("Layer 1 · 状态灯历史（最近 30 日）", stateDots...),
+		section("Layer 3 · 组合层（逆波动 + 波动目标 + 状态层闸门）", yearNodes...),
+	}
+	return core.View{
+		TestID: "card-portfolio",
+		Style: core.Style{
+			Background: cCard, BorderWidth: 1, BorderColor: cLine, CornerRadius: 12,
+			Padding: core.All(12), Gap: 6,
+		},
+		Children: cardChildren,
+	}
 }
 
 func pill(text string, bg, border, fg core.Color) core.Node {

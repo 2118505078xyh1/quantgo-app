@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -36,15 +37,52 @@ func testSnapshot() quant.Snapshot {
 			},
 			Trades: []quant.TradeView{{Date: "2026-12-01", Side: "buy", Price: 0.45, Shares: 1000}, {Date: "2026-12-15", Side: "sell", Price: 0.47, Shares: 1000, PnL: 20, HasPnL: true}},
 		}},
+		Portfolio: quant.PortfolioResult{
+			Start: "2024-01-01", End: "2026-12-28", Days: 3,
+			State: quant.RegimeAttack, StateText: "进攻", Budget: 1, Exposure: 0.55,
+			VolTarget: 0.25, Correlation: 0.07, YearWins: 2, YearTotal: 3,
+			Metrics: quant.Metrics{
+				Start: "2024-01-01", End: "2026-12-28", Days: 3,
+				Total: 0.3, BenchTotal: 0.1, Excess: 0.2, CAGR: 0.08, BenchCAGR: 0.03,
+				MDD: -0.09, BenchMDD: -0.28, Sharpe: 1.7, BenchSharpe: 0.6,
+			},
+			Yearly: []quant.YearRow{{Year: 2025, Strategy: 0.2, Bench: 0.05, Excess: 0.15}, {Year: 2026, Strategy: 0.1, Bench: 0.12, Excess: -0.02}},
+			Legs: []quant.PortfolioLegResult{
+				{Code: "513100", Name: "纳指ETF国泰", Weight: 0.52, Signal: 1, State: quant.RegimeAttack, StateText: "进攻", Vol: 0.12, Total: 0.3, BenchTotal: 0.25},
+				{Code: "512690", Name: "酒ETF鹏华", Weight: 0.48, Signal: 0, State: quant.RegimeNeutral, StateText: "中性", Vol: 0.2, Total: 0.1, BenchTotal: 0.02},
+			},
+			IS:     quant.Metrics{Total: 0.15, BenchTotal: 0.05, Excess: 0.1},
+			OOS:    quant.Metrics{Total: 0.14, BenchTotal: 0.05, Excess: 0.09},
+			Stress: quant.Metrics{Total: 0.28, BenchTotal: 0.1, Excess: 0.18},
+			Curve: quant.Curve{
+				Dates: []string{"2024-01-01", "2025-01-01", "2026-12-28"},
+				Price: []float64{1, 0.9, 0.8}, Strategy: []float64{1, 1.1, 1.3}, Bench: []float64{1, 0.9, 1.1},
+			},
+			Weights:     []quant.PortfolioWeightPoint{{Date: "2026-12-01", Weights: []float64{0.52, 0}}},
+			StateSeries: []quant.Regime{quant.RegimeAttack, quant.RegimeNeutral, quant.RegimeDefense},
+		},
 	}
 }
 
 func TestRefreshRendersSnapshot(t *testing.T) {
 	loader := func(ctx context.Context) (quant.Snapshot, error) { return testSnapshot(), nil }
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node { return rootWithLoader(cx, loader) })
-	app.Press("id:refresh")
+	// 刷新是异步的（goroutine 取数 → cx.Post 回主线程），等它落地。
+	app.WaitFor("id:card-512690", 5*time.Second)
+	app.Find("id:refresh")
+	app.WaitFor("text:已更新 test", 5*time.Second)
 	app.Find("id:card-512690")
-	app.Find("text:已更新 test")
 	app.Find("text:/策略总收益/")
 	app.Find("text:/TREAD 择时更强/")
+}
+
+func TestPortfolioCardRenders(t *testing.T) {
+	loader := func(ctx context.Context) (quant.Snapshot, error) { return testSnapshot(), nil }
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node { return rootWithLoader(cx, loader) })
+	app.WaitFor("id:card-portfolio", 5*time.Second)
+	app.Find("id:card-portfolio")
+	app.Find("text:/状态灯：进攻/")
+	app.Find("text:/年度胜率 2/3/")
+	app.Find("text:/组合总收益/")
+	app.Find("text:/Layer 0/2/")
 }

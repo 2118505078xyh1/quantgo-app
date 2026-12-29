@@ -71,8 +71,9 @@ type AssetResult struct {
 
 // Snapshot 一次完整研究快照（可 JSON 缓存到设备存储）。
 type Snapshot struct {
-	FetchedAt string        `json:"fetched_at"`
-	Assets    []AssetResult `json:"assets"`
+	FetchedAt string          `json:"fetched_at"`
+	Assets    []AssetResult   `json:"assets"`
+	Portfolio PortfolioResult `json:"portfolio"`
 }
 
 // BuildSnapshot 从原始行情构建两只 ETF 的研究快照。
@@ -81,6 +82,7 @@ func BuildSnapshot(raw RawData) Snapshot {
 	for _, a := range Assets {
 		snap.Assets = append(snap.Assets, buildAsset(raw, a))
 	}
+	snap.Portfolio = BuildPortfolioResult(raw)
 	return snap
 }
 

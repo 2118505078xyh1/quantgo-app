@@ -47,6 +47,20 @@ th:first-child,td:first-child{text-align:left}
 th{color:var(--muted);font-weight:600}
 .loading{color:var(--muted);padding:40px 0;text-align:center;grid-column:1/-1}
 .foot{padding:0 16px 28px;color:#7e8ea8;font-size:12px;line-height:1.65;max-width:1480px;margin:0 auto}
+/* ---- 组合层卡片 ---- */
+.pf{grid-column:1/-1;border-color:#2a3a5c;background:linear-gradient(160deg,#141d33,#101728)}
+.pfhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+.pfname{font-size:19px;font-weight:700}
+.pfbadge{font-size:11px;padding:2px 10px;border-radius:999px;border:1px solid;font-weight:600}
+.st-attack{background:#12291c;border-color:#23b26b;color:#6ee7a8}
+.st-neutral{background:#2b2712;border-color:#f0b85c;color:#f5cd8e}
+.st-defense{background:#33161b;border-color:#ef5353;color:#ff9c9c}
+.pfcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:8px 0}
+.pfcol{background:var(--tile);border:1px solid #1b2740;border-radius:10px;padding:10px 12px}
+.pfcol h4{margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pfleg{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0}
+.pfleg b{font-weight:600}
+.win{color:#6ee7a8}.lose{color:#ff9c9c}
 @media (max-width:640px){header{position:static}.price{margin-left:0}}
 </style>
 </head>
@@ -54,7 +68,7 @@ th{color:var(--muted);font-weight:600}
 <header>
   <div class="hrow">
     <div class="brand">QuantGo <span>网页版</span></div>
-    <div class="sub">只研究两只 ETF：纳指 513100 · 白酒 512690（暂停 APK/Windows 发版，主线在网页）</div>
+    <div class="sub">两只 ETF（纳指 513100 · 白酒 512690）+ 四层组合框架（暂停 APK/Windows 发版，主线在网页）</div>
     <a href="https://github.com/2118505078xyh1/quantgo-app" target="_blank" rel="noopener">源码仓库</a>
     <button id="btn-refresh" type="button">刷新页面</button>
   </div>
@@ -158,6 +172,90 @@ function tbl(headers, rows) {
   return s + '</table>';
 }
 
+function renderPortfolio(p) {
+  if (!p || p.error) {
+    return '<section class="card pf"><div class="pfhead"><div class="pfname">组合层 · 四层框架</div></div><div class="err">组合数据错误：' + (p && p.error ? p.error : '未知') + '</div></section>';
+  }
+  var m = p.metrics || {};
+  var st = p.state || 'neutral';
+  var stText = p.state_text || '中性';
+  var stCls = st === 'attack' ? 'st-attack' : (st === 'defense' ? 'st-defense' : 'st-neutral');
+  var s = '<section class="card pf" id="card-portfolio">';
+  s += '<div class="pfhead">';
+  s += '<div class="pfname">组合层 · 四层框架</div>';
+  s += '<span class="pfbadge ' + stCls + '">状态灯：' + stText + '</span>';
+  s += '<span class="pill">敞口 ' + pct(p.exposure) + '</span>';
+  s += '<span class="pill">风险预算 ' + pct(p.budget) + '</span>';
+  s += '<span class="pill">两腿相关 ' + num(p.correlation, 3) + '</span>';
+  s += '<span class="pill">波动目标 ' + pct(p.vol_target) + '</span>';
+  s += '<span class="pill gold">年度胜率 ' + p.year_wins + '/' + p.year_total + '</span>';
+  s += '</div>';
+  s += '<div class="muted" style="font-size:11px">区间 ' + p.start + ' ~ ' + p.end + '（' + p.days + ' 日）· 基准 = 同样资金分配的混合持有（各腿一直拿着自己的 ETF）</div>';
+  s += '<div class="tiles">';
+  s += tile('组合总收益', pct(m.total), clsPct(m.total), false);
+  s += tile('混合持有', pct(m.bench_total), clsPct(m.bench_total), false);
+  s += tile('超额', pct(m.excess), clsPct(m.excess), false);
+  s += tile('年化（组合/基准）', pct(m.cagr) + ' / ' + pct(m.bench_cagr), clsPct(m.cagr), true);
+  s += tile('最大回撤（组合/基准）', pct(m.mdd) + ' / ' + pct(m.bench_mdd), 'muted', true);
+  s += tile('夏普（组合/基准）', num(m.sharpe, 2) + ' / ' + num(m.bench_sharpe, 2), 'muted', false);
+  s += tile('IS（2020-2023）', pct(p.is && p.is.total) + ' / ' + pct(p.is && p.is.bench_total), clsPct(p.is && p.is.excess), true);
+  s += tile('OOS（2024-2026）', pct(p.oos && p.oos.total) + ' / ' + pct(p.oos && p.oos.bench_total), clsPct(p.oos && p.oos.excess), true);
+  s += tile('3 倍成本（压力）', pct(p.stress && p.stress.total) + ' / ' + pct(p.stress && p.stress.bench_total), clsPct(p.stress && p.stress.excess), true);
+  s += '</div>';
+  s += '<div class="pfcols">';
+  // 左：两条腿
+  s += '<div class="pfcol"><h4>Layer 0/2 · 资产腿与卫星信号</h4>';
+  (p.legs || []).forEach(function(l) {
+    var sc = l.state === 'attack' ? 'st-attack' : (l.state === 'defense' ? 'st-defense' : 'st-neutral');
+    s += '<div class="pfleg"><b>' + l.code + ' ' + (l.name || '') + '</b><span class="pfbadge ' + sc + '">' + (l.state_text || '') + '</span></div>';
+    s += '<div class="pfleg"><span class="muted">资金权重 / 信号 / 波动</span><span>' + pct(l.weight) + ' / ' + pct(l.signal) + ' / ' + pct(l.vol) + '</span></div>';
+    s += '<div class="pfleg"><span class="muted">单腿策略 vs 自身持有</span><span class="' + clsPct(l.total - l.bench_total) + '">' + pct(l.total) + ' / ' + pct(l.bench_total) + '</span></div>';
+  });
+  s += '</div>';
+  // 中：状态历史
+  s += '<div class="pfcol"><h4>Layer 1 · 状态灯历史 <span class="muted">最近 30 日</span></h4>';
+  var ss = p.state_series || [];
+  var tail = ss.slice(Math.max(0, ss.length - 30));
+  var line = '';
+  tail.forEach(function(x) {
+    var c = x === 'attack' ? '#23b26b' : (x === 'defense' ? '#ef5353' : '#f0b85c');
+    line += '<span style="display:inline-block;width:6px;height:14px;background:' + c + ';margin-right:1px;border-radius:1px"></span>';
+  });
+  s += '<div style="line-height:1">' + line + '</div>';
+  s += '<div class="muted" style="font-size:11px;margin-top:6px"><span style="color:#23b26b">■</span> 进攻 <span style="color:#f0b85c">■</span> 中性 <span style="color:#ef5353">■</span> 防御</div>';
+  s += '</div>';
+  // 右：最新权重
+  s += '<div class="pfcol"><h4>Layer 3 · 最新目标权重</h4>';
+  var ws = p.weights || [];
+  if (ws.length) {
+    var last = ws[ws.length - 1];
+    s += '<div class="muted" style="font-size:11px">' + last.date + '</div>';
+    (last.weights || []).forEach(function(w, i) {
+      var l = (p.legs || [])[i] || {};
+      s += '<div class="pfleg"><b>' + (l.code || '') + '</b><span>' + pct(w) + '</span></div>';
+    });
+  }
+  s += '<div class="muted" style="font-size:11px;margin-top:6px">逆波动分配 + 组合波动目标 + 状态层闸门</div>';
+  s += '</div>';
+  s += '</div>';
+  // 曲线
+  if (p.curve && p.curve.dates && p.curve.dates.length) {
+    s += '<div class="ct">组合净值 vs 混合持有（起点=1，含成本）</div><canvas id="cv-pf"></canvas>';
+  }
+  // 年度胜率表
+  var ys = p.yearly || [];
+  if (ys.length) {
+    var rows = ys.map(function(y) {
+      var w = y.strategy > y.bench;
+      return ['<span class="' + (w ? 'win' : 'lose') + '">' + (w ? '赢' : '输') + '</span>',
+        pct(y.strategy), pct(y.bench), pct(y.excess)];
+    });
+    s += '<details open><summary>年度胜率表（组合 vs 混合持有）</summary>' + tbl(['结果', '组合', '混合持有', '超额'], rows) + '</details>';
+  }
+  s += '</section>';
+  return s;
+}
+
 function renderAsset(a) {
   if (a.error) {
     return '<section class="card"><div class="ahead"><div class="aname">' + a.name + ' <span class="acode">' + a.code + '</span></div></div><div class="err">研究数据错误：' + a.error + '</div></section>';
@@ -247,6 +345,14 @@ function drawAll(data) {
       dates: c.dates, height: 170, markers: markers, digits: 2
     });
   });
+  var p = data.portfolio;
+  if (p && !p.error && p.curve && p.curve.dates && p.curve.dates.length) {
+    var pc = p.curve;
+    drawChart('cv-pf', [
+      {name: '组合', color: '#f0b85c', data: pc.strategy},
+      {name: '混合持有', color: '#5aa7ff', data: pc.bench}
+    ], {dates: pc.dates, height: 200});
+  }
 }
 
 function loadSnapshot(manual) {
@@ -256,7 +362,8 @@ function loadSnapshot(manual) {
     .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function(data) {
       firstError = null;
-      document.getElementById('root').innerHTML = (data.assets || []).map(renderAsset).join('');
+      document.getElementById('root').innerHTML =
+        renderPortfolio(data.portfolio) + (data.assets || []).map(renderAsset).join('');
       drawAll(data);
       document.getElementById('snap-time').textContent = '行情快照生成于 ' + (data.fetched_at || '—');
       var badge = document.getElementById('live-badge');
