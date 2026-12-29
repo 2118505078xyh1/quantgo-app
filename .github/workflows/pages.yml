@@ -31,6 +31,10 @@ jobs:
         run: |
           mkdir -p web-dist
           go run ./cmd/snapshot -out web-dist/snapshot.json
+      - name: Build wasm for live browser compute
+        run: |
+          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web-dist/wasm_exec.js
+          GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o web-dist/quant.wasm ./cmd/wasm
       - name: Assemble static site
         run: |
           cp docs/index.html web-dist/index.html

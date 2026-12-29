@@ -7,16 +7,15 @@
 
 ## 入口
 
-- **网页版（主线）**：<https://2118505078xyh1.github.io/quantgo-app/> —— 免安装，手机/电脑浏览器直接打开；页面每 60 秒检查新快照。
+- **网页版（主线）**：<https://2118505078xyh1.github.io/quantgo-app/> —— 免安装，手机/电脑浏览器直接打开；页面每次打开及每 5 分钟直连新浪 + `quant.wasm` 实时计算（Actions 快照兜底）。
 - APK / Windows 安装包：已暂停发版，最后版本 **v0.2.0** 见 [Releases](https://github.com/2118505078xyh1/quantgo-app/releases)（仅存档，不再更新）。
 
-## 网页数据如何更新（GitHub Actions 定时快照）
+## 网页数据如何更新（浏览器直连新浪 + Go WebAssembly 实时计算）
 
-- `.github/workflows/pages.yml` 每 30 分钟（UTC 每小时 :07 / :37，避开整点高峰；以及 push main、手动触发）在 GitHub Actions 上运行 `go run ./cmd/snapshot -out web-dist/snapshot.json`：
-  - 抓新浪日线（研究池 13 只各 1970 根）与 512690 的 60/30 分钟线（失败自动重试 3 次）；
-  - 用与 App 相同的 `internal/quant` 内核计算每只 ETF 策略与组合层的快照并写 JSON；
-  - 静态页与 `snapshot.json` 一起通过 `actions/deploy-pages` 发布到 GitHub Pages（同源读取，**浏览器无 CORS 问题**）。
-- 网页页面上显示「行情快照生成于」时间；网络失败时旧快照继续保留，下一轮任务再覆盖。
+- **主路径（不依赖 Actions 定时任务）**：网页每次打开以及每 5 分钟，用 JSONP `<script>` 直连新浪日线（13 只标的各 1970 根 + 512690 的 60/30 分钟线），在浏览器里调用同一套 Go 内核编译的 `quant.wasm`（`cmd/wasm` → `internal/quant/wasm.go`）实时重算全部策略、组合与曲线并渲染。页面顶部显示「直连新浪行情 · 更新于 …」。
+- **兜底路径**：`.github/workflows/pages.yml` 在 push main、手动触发以及 `schedule`（UTC 每小时 :07 / :37）时，在 GitHub Actions 上运行 `go run ./cmd/snapshot -out web-dist/snapshot.json` 并一起构建 `quant.wasm` / `wasm_exec.js` 发布到 GitHub Pages。直连新浪失败（离线、脚本被拦）时，页面自动退回读取同源 `snapshot.json`（每 60 秒检查一次）。
+- 两种路径共用完全相同的 `internal/quant.BuildSnapshot` 代码，结果口径一致；静态页与 `wasm` 一起通过 `actions/deploy-pages` 发布，浏览器读取 JSONP 与同源文件都**没有 CORS 问题**。
+- 说明：GitHub Actions 的 `schedule` 在高峰期可能延迟或丢触发（部署初期曾出现整段无定时运行）；现在页面自带直连实时计算，不再受其影响。
 
 ## 功能（网页与 App 共用内核）
 
@@ -24,7 +23,7 @@
   - **主攻腿（core · 70% 风险预算）**：纳指 513100（跨境 ETF · T+0，纳斯达克 100）与白酒 512690（股票型 ETF · T+1，中证酒指数）；
   - **分散腿（satellite · 30% 风险预算）**：黄金 518880（商品 ETF · T+0）、白银 161226（商品 LOF · T+1）、原油 501018（商品 LOF · T+1）、豆粕 159985（商品 ETF · T+0，农产品替代）、标普500 513500（跨境 ETF · T+0）、富时A50 512550（股票型 ETF · T+1）、德国DAX 513030（跨境 ETF · T+0）、日经225 513520（跨境 ETF · T+0）、恒生 159920（跨境 ETF · T+0）、中证A100 512910（股票型 ETF · T+1）、红利低波 512890（股票型 ETF · T+1）。
   - 说明：**A 股没有小麦期货 ETF**（粮食 ETF 159587 等是粮食产业股票指数且 2024-08 才上市），用豆粕 ETF 作农产品腿替代。
-- **行情自动更新**：启动即抓取新浪日线（13 只各 1970 根）与 512690 的 60/30 分钟线，每 30 分钟自动刷新一次；也可点「刷新数据」。数据缓存到本机存储，断网时展示上次快照。
+- **行情自动更新**：启动即直连新浪日线（13 只各 1970 根）与 512690 的 60/30 分钟线，每 5 分钟自动刷新一次，也可点「刷新行情」；断网/直连被拦时退回同源 `snapshot.json` 快照。
 - **研究内容**（与 [quantgo](https://github.com/2118505078xyh1/quantgo) 的回测引擎口径一致）：
   - **统一从 2020-01-02 起算**（指标用更早的数据预热，净值只从这一天之后计算）。每只标的用 `cmd/strategysearch` 做全网格搜索（长期持有 / TREAD / MACD0+波动率 / MACD0 / 单均线 SMA / 双 EMA），按「全样本总收益最高，且参数邻域中位数 ≥ max(持有收益, 70%×自身收益)」的稳健门槛选出最强策略（TREAD 要求 EntryN ≥ 5，避免 2~4 日的噪声级突破）：
     - **纳指 513100**：TREAD 15/4%/MA50 —— +321.59% vs 持有 +243.36%，回撤 -15.43% vs -28.57%，夏普 1.36 vs 0.72；
@@ -108,10 +107,11 @@ App 内「检查更新」读取 GitHub Release 的最新 `nsgo-update.yaml`；An
 app.go                 NSGo 界面（13 只 ETF 卡片 + 组合卡片、Canvas 图表、自动刷新/版本更新）
 internal/quant/        纯 Go 内核：新浪 JSONP 解析、前复权、TREAD / MACD0+波动率 / SMA / 双 EMA、撮合回测、快照
 cmd/snapshot/          Actions 用：抓行情 → 计算快照 → 写 snapshot.json
+cmd/wasm/              编译 quant.wasm：网页在浏览器里用同一套 Go 内核实时计算
 cmd/strategysearch/    研究用：对每只 ETF 做策略网格搜索，找出最强策略与参数
 assets/                logo.svg 与生成的 Icon.png
 cmd/genicon/           SVG → PNG 图标生成器
-docs/index.html        网页看板（GitHub Pages，读取同源 snapshot.json）
+docs/index.html        网页看板（GitHub Pages：直连新浪 + quant.wasm 实时计算，snapshot.json 兜底）
 scripts/release.sh     一键构建并发布 GitHub Release
 nsgo.yaml              应用配置（图标、目标平台、签名、更新）
 ```

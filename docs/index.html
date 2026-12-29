@@ -68,17 +68,17 @@ th{color:var(--muted);font-weight:600}
 <header>
   <div class="hrow">
     <div class="brand">QuantGo <span>网页版</span></div>
-    <div class="sub">多资产 ETF 研究池（2 条主攻腿 + 11 条分散腿）+ 四层组合框架（暂停 APK/Windows 发版，主线在网页）</div>
+    <div class="sub">多资产 ETF 研究池（2 条主攻腿 + 11 条分散腿）+ 四层组合框架 · 浏览器直连新浪实时计算（Go WebAssembly）</div>
     <a href="https://github.com/2118505078xyh1/quantgo-app" target="_blank" rel="noopener">源码仓库</a>
-    <button id="btn-refresh" type="button">刷新页面</button>
+    <button id="btn-refresh" type="button">刷新行情</button>
   </div>
   <div class="srow">
-    <span id="snap-time">正在读取快照…</span>
-    <span class="badge live" id="live-badge">每 60 秒检查新快照</span>
-    <span id="sched-note">数据快照由 GitHub Actions 每 30 分钟生成（每小时 :07 / :37）</span>
+    <span id="snap-time">正在读取行情…</span>
+    <span class="badge live" id="live-badge">直连新浪 · 每 5 分钟自动更新</span>
+    <span id="sched-note">行情由浏览器直连新浪 + Go WebAssembly 实时计算；GitHub Actions 快照作为离线兜底</span>
   </div>
 </header>
-<main id="root"><div class="loading">正在加载最新研究快照…</div></main>
+<main id="root"><div class="loading">正在直连新浪行情并用 Go WebAssembly 实时计算（首次约 5~10 秒）…</div></main>
 <footer class="foot">
   <div>研究池（统一从 2020-01-02 起算；每只标的用网格搜索选「全样本最强且参数邻域稳健」的策略）：
     <br>· <b>主攻腿 · 70% 风险预算</b>：<b>纳指 513100 · TREAD 15/4%/MA50</b>（+321.59% vs 持有 +243.36%，回撤 -15.43% vs -28.57%）；<b>白酒 512690 · MACD0 + 波动率闸门 5/20/5 &lt; 32%</b>（+211.81% vs +8.51%，回撤 -10.06% vs -66.44%）。
@@ -86,8 +86,10 @@ th{color:var(--muted);font-weight:600}
     <br>· <b>组合层</b>：分滑块逆波动（主攻 70% / 分散 30%），信号为 1 的腿按 20 日动量取前 <b>5</b> 条并吃满风险预算，不足 5 条或全无信号时保持空仓/现金；状态层 100%/100%/70% + 25% 波动目标。2020 起 <b>+549.40%</b> vs 混合持有 +117.27%，最大回撤 <b>-16.38%</b> vs -25.71%，夏普 1.57 vs 0.53，年度胜率 7/7。
   </div>
   <div>口径：ETF 成本（佣金 0.025%、最低 5 元、免印花税、滑点 0.025%、冲击 0.1）、100 股/手、±10% 涨跌停、量限 10%；前复权（513100 在 2022-01-14 前 ×0.2；512690 在 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红调整；513500 在 2022-03-30 前 ×0.5；512890 在 2021-10-25 前 ×0.5；512910 三次分红按除息日收盘折算）。白酒附 60/30 分钟执行校验；其余只做日线。</div>
+  <div>行情更新：页面每次打开以及每 5 分钟，用 JSONP 直连新浪日线（13 只标的各 1970 根 + 白酒 60/30 分钟线），在浏览器里用同一套 Go 内核编译的 <b>quant.wasm</b> 实时重算全部策略与组合并渲染，不依赖 Actions 定时任务是否准点。GitHub Actions 仍会在 push/定时时生成 <code>snapshot.json</code>，直连失败（离线/脚本被拦）时自动退回快照。</div>
   <div>APK / Windows 安装包已暂停发版（最后版本 v0.2.0 见 <a href="https://github.com/2118505078xyh1/quantgo-app/releases">Releases</a>）。本页仅供量化研究，不构成投资建议，历史回测不代表未来收益。</div>
 </footer>
+<script src="wasm_exec.js"></script>
 <script>
 var firstError = null;
 
@@ -358,36 +360,200 @@ function drawAll(data) {
   }
 }
 
-function loadSnapshot(manual) {
+var LIVE_ASSETS = [
+  ['513100', 'sh513100'], ['512690', 'sh512690'], ['518880', 'sh518880'], ['161226', 'sz161226'],
+  ['501018', 'sh501018'], ['159985', 'sz159985'], ['513500', 'sh513500'], ['512550', 'sh512550'],
+  ['513030', 'sh513030'], ['513520', 'sh513520'], ['159920', 'sz159920'], ['512910', 'sh512910'],
+  ['512890', 'sh512890']
+];
+var LIVE_MINUTE = { '512690': [60, 30] };
+var wasmPromise = null;
+var liveMode = false;
+
+function jsonpVar(name, url, timeoutMs) {
+  return new Promise(function(resolve, reject) {
+    var s = document.createElement('script');
+    s.src = url;
+    s.async = true;
+    var timer = setTimeout(function() { cleanup(); reject(new Error('直连新浪超时')); }, timeoutMs || 20000);
+    function cleanup() { clearTimeout(timer); if (s.parentNode) s.parentNode.removeChild(s); }
+    s.onload = function() {
+      var v = window[name];
+      cleanup();
+      try { delete window[name]; } catch (e) { window[name] = undefined; }
+      if (v) resolve(v); else reject(new Error('新浪行情为空：' + name));
+    };
+    s.onerror = function() { cleanup(); reject(new Error('新浪行情脚本加载失败：' + name)); };
+    document.head.appendChild(s);
+  });
+}
+
+function fetchSinaBars(sym, scale, datalen) {
+  var name = '_q_' + sym + '_' + scale;
+  var url = 'https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20' + encodeURIComponent(name) +
+    '=/CN_MarketDataService.getKLineData?symbol=' + sym + '&scale=' + scale + '&ma=no&datalen=' + datalen + '&_=' + Date.now();
+  return jsonpVar(name, url, 20000).then(function(rows) {
+    if (!Array.isArray(rows)) throw new Error('新浪行情格式异常：' + sym);
+    var out = rows.map(function(r) {
+      return {
+        date: String(r.day || '').trim(),
+        open: +r.open, high: +r.high, low: +r.low, close: +r.close,
+        volume: +(r.volume || 0), amount: +(r.amount || 0)
+      };
+    }).filter(function(b) { return b.date && isFinite(b.close) && b.close > 0; });
+    out.sort(function(a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+    return out;
+  });
+}
+
+function mapLimit(items, limit, fn) {
+  return new Promise(function(resolve, reject) {
+    var idx = 0, active = 0, done = 0, failed = false;
+    var results = new Array(items.length);
+    function next() {
+      if (failed) return;
+      if (done === items.length) { resolve(results); return; }
+      while (active < limit && idx < items.length) {
+        (function(i) {
+          active++;
+          Promise.resolve().then(function() { return fn(items[i], i); }).then(function(v) {
+            results[i] = v; active--; done++;
+            next();
+          }).catch(function(e) { failed = true; reject(e); });
+        })(idx++);
+      }
+    }
+    next();
+  });
+}
+
+function nowStr() {
+  var d = new Date();
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
+    p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+}
+
+function ensureWasm() {
+  if (wasmPromise) return wasmPromise;
+  wasmPromise = new Promise(function(resolve, reject) {
+    if (typeof Go === 'undefined') { reject(new Error('wasm_exec.js 未加载')); return; }
+    var go = new Go();
+    fetch('quant.wasm').then(function(r) {
+      if (!r.ok) throw new Error('quant.wasm HTTP ' + r.status);
+      if (WebAssembly.instantiateStreaming) {
+        return WebAssembly.instantiateStreaming(r.clone(), go.importObject).catch(function() {
+          return r.arrayBuffer().then(function(b) { return WebAssembly.instantiate(b, go.importObject); });
+        });
+      }
+      return r.arrayBuffer().then(function(b) { return WebAssembly.instantiate(b, go.importObject); });
+    }).then(function(result) {
+      go.run(result.instance).catch(function(e) { console.error('go.run', e); });
+      var tries = 0;
+      (function wait() {
+        if (typeof window.quantBuildSnapshot === 'function') { resolve(); return; }
+        if (++tries > 150) { reject(new Error('quant.wasm 初始化超时')); return; }
+        setTimeout(wait, 20);
+      })();
+    }).catch(function(e) { wasmPromise = null; reject(e); });
+  });
+  return wasmPromise;
+}
+
+function fetchLiveRaw() {
+  var jobs = LIVE_ASSETS.map(function(p) { return { code: p[0], sym: p[1], scale: 240 }; });
+  Object.keys(LIVE_MINUTE).forEach(function(code) {
+    var sym = '';
+    LIVE_ASSETS.forEach(function(p) { if (p[0] === code) sym = p[1]; });
+    LIVE_MINUTE[code].forEach(function(sc) { jobs.push({ code: code, sym: sym, scale: sc }); });
+  });
+  return mapLimit(jobs, 6, function(j) {
+    return fetchSinaBars(j.sym, j.scale, 1970).then(function(bars) { return { job: j, bars: bars }; });
+  }).then(function(list) {
+    var raw = { fetched_at: nowStr(), daily: {}, minute: {} };
+    list.forEach(function(x) {
+      if (x.job.scale === 240) {
+        raw.daily[x.job.code] = x.bars;
+      } else {
+        if (!raw.minute[x.job.code]) raw.minute[x.job.code] = {};
+        raw.minute[x.job.code][String(x.job.scale)] = x.bars;
+      }
+    });
+    return raw;
+  });
+}
+
+function buildLiveSnapshot() {
+  return Promise.all([ensureWasm(), fetchLiveRaw()]).then(function(v) {
+    var out = window.quantBuildSnapshot(JSON.stringify(v[1]));
+    var snap = JSON.parse(out);
+    if (!snap || snap.error) throw new Error((snap && snap.error) || '实时计算失败');
+    return snap;
+  });
+}
+
+function renderSnapshot(data, mode, manual) {
+  firstError = null;
+  document.getElementById('root').innerHTML =
+    renderPortfolio(data.portfolio) + (data.assets || []).map(renderAsset).join('');
+  drawAll(data);
+  var badge = document.getElementById('live-badge');
+  var st = document.getElementById('snap-time');
+  if (mode === 'live') {
+    liveMode = true;
+    st.textContent = '直连新浪行情 · 更新于 ' + (data.fetched_at || '—') + '（Go WebAssembly 本地实时计算）';
+    badge.textContent = manual ? '已直连刷新 ' + new Date().toLocaleTimeString() : '直连新浪 · 每 5 分钟自动更新';
+    badge.className = 'badge live';
+    document.getElementById('sched-note').textContent = '行情由本页直连新浪并实时计算；GitHub Actions 快照作为离线兜底';
+  } else {
+    liveMode = false;
+    st.textContent = '快照生成于 ' + (data.fetched_at || '—') + '（GitHub Actions；直连失败时兜底）';
+    badge.textContent = manual ? '已刷新快照 ' + new Date().toLocaleTimeString() : '直连失败 · 每 60 秒检查快照';
+    badge.className = 'badge live';
+  }
+  var btn = document.getElementById('btn-refresh');
+  if (btn) { btn.disabled = false; btn.textContent = '刷新行情'; }
+}
+
+function loadLive(manual) {
   var btn = document.getElementById('btn-refresh');
   if (btn) btn.disabled = true;
-  fetch('snapshot.json?t=' + Date.now(), {cache: 'no-store'})
+  if (!document.querySelector('#card-portfolio')) {
+    document.getElementById('root').innerHTML =
+      '<div class="loading">正在直连新浪行情并用 Go WebAssembly 实时计算（首次约 5~10 秒）…</div>';
+  }
+  buildLiveSnapshot().then(function(data) {
+    renderSnapshot(data, 'live', manual);
+  }).catch(function(err) {
+    console.warn('live snapshot failed:', err);
+    loadSnapshot(manual, err);
+  });
+}
+
+function loadSnapshot(manual, liveErr) {
+  var btn = document.getElementById('btn-refresh');
+  if (btn) btn.disabled = true;
+  fetch('snapshot.json?t=' + Date.now(), { cache: 'no-store' })
     .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function(data) {
-      firstError = null;
-      document.getElementById('root').innerHTML =
-        renderPortfolio(data.portfolio) + (data.assets || []).map(renderAsset).join('');
-      drawAll(data);
-      document.getElementById('snap-time').textContent = '行情快照生成于 ' + (data.fetched_at || '—');
-      var badge = document.getElementById('live-badge');
-      badge.textContent = manual ? '已刷新 ' + new Date().toLocaleTimeString() : '每 60 秒检查新快照';
-      badge.className = 'badge live';
-      if (btn) { btn.disabled = false; btn.textContent = '刷新页面'; }
-    })
+    .then(function(data) { renderSnapshot(data, 'snapshot', manual); })
     .catch(function(err) {
-      var st = document.getElementById('snap-time');
-      st.textContent = '读取快照失败：' + err + '（页面稍后自动重试）';
+      var msg = String(err) + (liveErr ? '；直连失败：' + String(liveErr) : '');
+      document.getElementById('snap-time').textContent = '读取失败：' + msg + '（页面稍后自动重试）';
       if (firstError === null) {
-        document.getElementById('root').innerHTML = '<div class="loading err">正在等待快照生成或稍后重试…（' + err + '）</div>';
-        firstError = String(err);
+        document.getElementById('root').innerHTML =
+          '<div class="loading err">正在等待行情数据或稍后重试…（' + msg + '）</div>';
+        firstError = msg;
       }
-      if (btn) { btn.disabled = false; btn.textContent = '重试'; }
+      var b = document.getElementById('btn-refresh');
+      if (b) { b.disabled = false; b.textContent = '重试'; }
     });
 }
 
-document.getElementById('btn-refresh').addEventListener('click', function() { loadSnapshot(true); });
-loadSnapshot(false);
-setInterval(function() { loadSnapshot(false); }, 60000);
+document.getElementById('btn-refresh').addEventListener('click', function() { loadLive(true); });
+loadLive(false);
+// 直连模式下每 5 分钟重算；直连失败（离线/被拦）时每 60 秒检查 Actions 快照。
+setInterval(function() { loadLive(false); }, 300000);
+setInterval(function() { if (!liveMode) loadSnapshot(false); }, 60000);
 </script>
 </body>
 </html>
