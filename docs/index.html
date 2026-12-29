@@ -78,7 +78,7 @@ th{color:var(--muted);font-weight:600}
     <span id="sched-note">行情由浏览器直连新浪 + Go WebAssembly 实时计算；GitHub Actions 快照作为离线兜底</span>
   </div>
 </header>
-<main id="root"><div class="loading">正在直连新浪行情并用 Go WebAssembly 实时计算（首次约 5~10 秒）…</div></main>
+<main id="root"><div class="loading">正在直连新浪行情并用 Go WebAssembly 实时计算（首次约 5~20 秒，网络慢时更久）…</div></main>
 <footer class="foot">
   <div>研究池（统一从 2020-01-02 起算；每只标的用网格搜索选「全样本最强且参数邻域稳健」的策略）：
     <br>· <b>主攻腿 · 70% 风险预算</b>：<b>纳指 513100 · TREAD 15/4%/MA50</b>（+321.59% vs 持有 +243.36%，回撤 -15.43% vs -28.57%）；<b>白酒 512690 · MACD0 + 波动率闸门 5/20/5 &lt; 32%</b>（+211.81% vs +8.51%，回撤 -10.06% vs -66.44%）。
@@ -520,7 +520,7 @@ function loadLive(manual) {
   if (btn) btn.disabled = true;
   if (!document.querySelector('#card-portfolio')) {
     document.getElementById('root').innerHTML =
-      '<div class="loading">正在直连新浪行情并用 Go WebAssembly 实时计算（首次约 5~10 秒）…</div>';
+      '<div class="loading">正在直连新浪行情并用 Go WebAssembly 实时计算（首次约 5~20 秒，网络慢时更久）…</div>';
   }
   buildLiveSnapshot().then(function(data) {
     renderSnapshot(data, 'live', manual);
