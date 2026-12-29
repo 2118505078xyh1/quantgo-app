@@ -18,7 +18,8 @@ func testSnapshot() quant.Snapshot {
 		Assets: []quant.AssetResult{{
 			Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
 			Date: "2026-12-28", Close: 0.467, ChangePct: -0.01,
-			TargetText: "空仓", Better: "macd0", Params: "5/20/5",
+			TargetText: "空仓", Better: "strategy", Strategy: "tread",
+			StrategyName: "TREAD 突破+移动止损", StrategyShort: "TREAD 择时", Params: "15日/4.0%/MA50",
 			Metrics: quant.Metrics{
 				Start: "2024-01-01", End: "2026-12-28", Days: 3,
 				Total: 0.1, BenchTotal: -0.2, Excess: 0.3, CAGR: 0.05, BenchCAGR: -0.1,
@@ -45,4 +46,5 @@ func TestRefreshRendersSnapshot(t *testing.T) {
 	app.Find("id:card-512690")
 	app.Find("text:已更新 test")
 	app.Find("text:/策略总收益/")
+	app.Find("text:/TREAD 择时更强/")
 }

@@ -27,6 +27,7 @@ type Asset struct {
 	Kind         string
 	Index        string
 	T1           bool
+	Strategy     string // "tread" 或 "macd0"
 	Actions      []Action
 	MinuteScales []int
 }
@@ -40,11 +41,11 @@ type Asset struct {
 var Assets = []Asset{
 	{
 		Code: "513100", Name: "纳指ETF国泰", Kind: "跨境ETF · T+0", Index: "纳斯达克100",
-		T1: false, Actions: []Action{{Before: "2022-01-14", Factor: 0.2}},
+		T1: false, Strategy: "tread", Actions: []Action{{Before: "2022-01-14", Factor: 0.2}},
 	},
 	{
 		Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
-		T1: true,
+		T1: true, Strategy: "macd0",
 		Actions: []Action{
 			{Before: "2021-05-17", Factor: 0.5},
 			{Before: "2021-12-31", Factor: 0.965 / (0.965 + 0.35)},

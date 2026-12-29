@@ -211,3 +211,70 @@ func TestBuildSnapshot(t *testing.T) {
 		}
 	}
 }
+
+func TestTREADWeights(t *testing.T) {
+	if _, err := TREADWeights(nil, DefaultTREAD); err == nil {
+		t.Error("空序列应报错")
+	}
+	if _, err := TREADWeights(make([]Bar, 10), TREADParams{EntryN: 1, TrailPct: 0.04, MaN: 50}); err == nil {
+		t.Error("EntryN<2 应报错")
+	}
+	if _, err := TREADWeights(make([]Bar, 10), TREADParams{EntryN: 15, TrailPct: 0, MaN: 50}); err == nil {
+		t.Error("TrailPct<=0 应报错")
+	}
+	// 60 天横盘（10 元）→ 突破到 10.5 入场 → 涨到 12 → 回落到 11.4（>4%）止损离场
+	var bars []Bar
+	for i := 0; i < 140; i++ {
+		c := 10.0
+		if i < 60 {
+			c = 10.0
+		} else if i < 80 {
+			c = 10.5 + float64(i-60)*0.075 // 10.5 → 11.925
+		} else if i < 90 {
+			c = 11.9 - float64(i-80)*0.12 // 11.9 → 10.82（回撤 > 4%）
+		} else {
+			c = 10.8
+		}
+		h := c
+		if i < 60 {
+			h = 10.1
+		}
+		d := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, i).Format("2006-01-02")
+		bars = append(bars, Bar{Date: d, Open: c, High: h, Low: c, Close: c, Volume: 1e6})
+	}
+	w, err := TREADWeights(bars, DefaultTREAD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w) != len(bars) {
+		t.Fatalf("len=%d want %d", len(w), len(bars))
+	}
+	if w[0] != 0 || w[59] != 0 {
+		t.Errorf("起涨前应为空仓：w0=%v w59=%v", w[0], w[59])
+	}
+	if w[60] != 1 {
+		t.Errorf("突破 + 站上 MA50 应入场：w[60]=%v", w[60])
+	}
+	if w[75] != 1 {
+		t.Errorf("上升段应持仓：w[75]=%v", w[75])
+	}
+	// 80 之后回落：峰值 11.9，4% 止损价约 11.42，约在 i=84 触发
+	exited := -1
+	for i := 60; i < 100; i++ {
+		if i > 60 && w[i-1] == 1 && w[i] == 0 {
+			exited = i
+			break
+		}
+	}
+	if exited < 0 {
+		t.Error("应出现移动止损离场")
+	}
+	if w[len(w)-1] != 0 {
+		t.Errorf("离场后横盘不应再入场：最后 w=%v", w[len(w)-1])
+	}
+	for i, v := range w {
+		if v != 0 && v != 1 {
+			t.Fatalf("w[%d]=%v 非 0/1", i, v)
+		}
+	}
+}

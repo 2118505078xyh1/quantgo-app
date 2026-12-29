@@ -46,24 +46,27 @@ type MinuteRow struct {
 
 // AssetResult 一只 ETF 的完整研究结果。
 type AssetResult struct {
-	Code       string        `json:"code"`
-	Name       string        `json:"name"`
-	Kind       string        `json:"kind"`
-	Index      string        `json:"index"`
-	Date       string        `json:"date"`
-	Close      float64       `json:"close"`
-	ChangePct  float64       `json:"change_pct"`
-	Target     float64       `json:"target"`
-	TargetText string        `json:"target_text"`
-	Better     string        `json:"better"`
-	Params     string        `json:"params"`
-	Metrics    Metrics       `json:"metrics"`
-	Yearly     []YearRow     `json:"yearly"`
-	Neighbors  []NeighborRow `json:"neighbors"`
-	Minute     []MinuteRow   `json:"minute"`
-	Curve      Curve         `json:"curve"`
-	Trades     []TradeView   `json:"trades"`
-	Error      string        `json:"error,omitempty"`
+	Code          string        `json:"code"`
+	Name          string        `json:"name"`
+	Kind          string        `json:"kind"`
+	Index         string        `json:"index"`
+	Date          string        `json:"date"`
+	Close         float64       `json:"close"`
+	ChangePct     float64       `json:"change_pct"`
+	Target        float64       `json:"target"`
+	TargetText    string        `json:"target_text"`
+	Better        string        `json:"better"`
+	Strategy      string        `json:"strategy"`
+	StrategyName  string        `json:"strategy_name"`
+	StrategyShort string        `json:"strategy_short"`
+	Params        string        `json:"params"`
+	Metrics       Metrics       `json:"metrics"`
+	Yearly        []YearRow     `json:"yearly"`
+	Neighbors     []NeighborRow `json:"neighbors"`
+	Minute        []MinuteRow   `json:"minute"`
+	Curve         Curve         `json:"curve"`
+	Trades        []TradeView   `json:"trades"`
+	Error         string        `json:"error,omitempty"`
 }
 
 // Snapshot 一次完整研究快照（可 JSON 缓存到设备存储）。
@@ -90,6 +93,23 @@ func FetchSnapshot(ctx context.Context) (Snapshot, error) {
 	return BuildSnapshot(raw), nil
 }
 
+func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short string, w []float64, err error) {
+	switch a.Strategy {
+	case "tread":
+		p := DefaultTREAD
+		w, err = TREADWeights(bars, p)
+		return fmt.Sprintf("%d日/%.1f%%/MA%d", p.EntryN, p.TrailPct*100, p.MaN),
+			"TREAD 突破+移动止损", "TREAD 择时", w, err
+	case "", "macd0":
+		p := DefaultParams
+		w, err = MACD0Weights(closes, p)
+		return fmt.Sprintf("%d/%d/%d", p.Fast, p.Slow, p.Signal),
+			"MACD0 零轴趋势", "MACD0 择时", w, err
+	default:
+		return "", "", "", nil, fmt.Errorf("未知策略 %q", a.Strategy)
+	}
+}
+
 func buildAsset(raw RawData, a Asset) AssetResult {
 	out := AssetResult{Code: a.Code, Name: a.Name, Kind: a.Kind, Index: a.Index}
 	dailyRaw := raw.Daily[a.Code]
@@ -102,7 +122,7 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	for i, b := range bars {
 		closes[i] = b.Close
 	}
-	weights, err := MACD0Weights(closes, DefaultParams)
+	params, stratName, stratShort, weights, err := strategyOf(a, bars, closes)
 	if err != nil {
 		out.Error = err.Error()
 		return out
@@ -118,7 +138,7 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	if target >= 0.5 {
 		targetText = "持有"
 	}
-	better := "macd0"
+	better := "strategy"
 	if metrics.BenchTotal > metrics.Total {
 		better = "hold"
 	}
@@ -130,12 +150,15 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	out.Target = target
 	out.TargetText = targetText
 	out.Better = better
-	out.Params = fmt.Sprintf("%d/%d/%d", DefaultParams.Fast, DefaultParams.Slow, DefaultParams.Signal)
+	out.Strategy = a.Strategy
+	out.StrategyName = stratName
+	out.StrategyShort = stratShort
+	out.Params = params
 	out.Metrics = metrics
 	out.Yearly = YearlyReturns(res)
 	out.Curve = BuildCurve(res, bars, opt.Cash)
 	out.Minute = buildMinuteRows(raw, a, bars, weights, opt)
-	out.Neighbors = buildNeighbors(bars, closes, opt)
+	out.Neighbors = buildNeighbors(a, bars, closes, opt)
 	trs := res.Trades
 	if len(trs) > 12 {
 		trs = trs[len(trs)-12:]
@@ -150,7 +173,40 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	return out
 }
 
-func buildNeighbors(bars []Bar, closes []float64, opt Options) []NeighborRow {
+func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options) []NeighborRow {
+	out := make([]NeighborRow, 0, 5)
+	if a.Strategy == "tread" {
+		params := []TREADParams{
+			DefaultTREAD,
+			{EntryN: 12, TrailPct: 0.035, MaN: 50},
+			{EntryN: 12, TrailPct: 0.04, MaN: 50},
+			{EntryN: 20, TrailPct: 0.04, MaN: 50},
+			{EntryN: 15, TrailPct: 0.045, MaN: 50},
+		}
+		seen := map[TREADParams]bool{}
+		for _, p := range params {
+			if seen[p] {
+				continue
+			}
+			seen[p] = true
+			if err := p.Validate(); err != nil {
+				continue
+			}
+			w, err := TREADWeights(bars, p)
+			if err != nil {
+				continue
+			}
+			r := RunBars(bars, w, opt)
+			m := ComputeMetrics(r, opt.Cash)
+			out = append(out, NeighborRow{
+				Params:  fmt.Sprintf("%d/%.1f%%/%d", p.EntryN, p.TrailPct*100, p.MaN),
+				Current: p == DefaultTREAD,
+				Total:   m.Total, CAGR: m.CAGR, MDD: m.MDD, Sharpe: m.Sharpe,
+				OOS: PeriodReturn(r, "2024-01-01"),
+			})
+		}
+		return out
+	}
 	params := []Params{
 		DefaultParams,
 		{Fast: 6, Slow: 20, Signal: 5},
@@ -159,7 +215,6 @@ func buildNeighbors(bars []Bar, closes []float64, opt Options) []NeighborRow {
 		{Fast: 3, Slow: 29, Signal: 3},
 	}
 	seen := map[Params]bool{}
-	out := make([]NeighborRow, 0, len(params))
 	for _, p := range params {
 		if seen[p] {
 			continue

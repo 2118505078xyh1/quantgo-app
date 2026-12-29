@@ -73,10 +73,10 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:12px;border-top:1px soli
       </div>
       <h3 style="margin-top:14px">📈 纳指ETF国泰 513100 <span style="color:var(--muted);font-weight:400">· T+0</span></h3>
       <div class="kv">
-        <div><b>策略总收益（2018-11 起）</b><span class="up">+46.86%</span></div>
+        <div><b>策略总收益（2018-11 起）</b><span class="up">+441.22%</span></div>
         <div><b>持有总收益</b><span class="up">+344.62%</span></div>
-        <div><b>长期对比</b><span style="color:var(--blue)">持有更强</span></div>
-        <div><b>数据</b><span style="color:var(--muted)">日线自动更新</span></div>
+        <div><b>最大回撤（策略 / 持有）</b><span>-15.33% / -28.6%</span></div>
+        <div><b>长期对比</b><span style="color:var(--gold)">TREAD 择时更强</span></div>
       </div>
       <p style="color:var(--muted);font-size:12px;margin:10px 0 0">以上为构建时快照，App 内按最新行情实时重算。</p>
     </div>
@@ -87,8 +87,8 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:12px;border-top:1px soli
     <div class="grid">
       <div class="card"><h3>只看两只 ETF</h3><p>纳指 513100（跨境 ETF · T+0）与白酒 512690（股票型 ETF · T+1）。没有股票池、没有多余入口。</p></div>
       <div class="card"><h3>行情自动更新</h3><p>启动即抓新浪日线与 512690 的 60/30 分钟线；每 30 分钟自动刷新，也可手动「刷新数据」；断网时展示上次缓存。</p></div>
-      <div class="card"><h3>MACD0 趋势研究</h3><p>零轴过滤 MACD（默认 5/20/5）：DIF 上穿 DEA 且 DIF&gt;0 次日开盘满仓，下穿 DEA 次日开盘空仓；ETF 成本、±10% 涨跌停、量限 10%、T+1/T+0。</p></div>
-      <div class="card"><h3>完整的稳健性视图</h3><p>策略 vs 持有净值曲线与买卖点、分年度收益、参数邻域（6/20/5、5/20/6、12/26/9、3/29/3）、512690 的 60/30 分钟执行校验。</p></div>
+      <div class="card"><h3>两只 ETF 各自的策略</h3><p>纳指 513100：TREAD 突破+移动止损（15 日新高并站上 MA50 入场，回撤 4% 离场）；白酒 512690：MACD0 零轴趋势（5/20/5）。两者在长历史上都跑赢各自持有基准。</p></div>
+      <div class="card"><h3>完整的稳健性视图</h3><p>策略 vs 持有净值曲线与买卖点、分年度收益、参数邻域（TREAD 与 MACD0 各 5 组）、512690 的 60/30 分钟执行校验。</p></div>
       <div class="card"><h3>自动更新版本</h3><p>App 内「检查更新」读取 GitHub Release 的签名清单 <code>nsgo-update.yaml</code>（Ed25519），下载并安装新包。</p></div>
       <div class="card"><h3>纯 Go，同一套代码</h3><p>NSGo 原生 UI；Android arm64 APK 与 Windows 安装包由同一份 Go 代码构建，无 Android SDK/JDK 依赖。</p></div>
     </div>
@@ -97,9 +97,10 @@ footer{padding:28px 0 40px;color:var(--muted);font-size:12px;border-top:1px soli
   <section id="strategy">
     <h2>策略与口径</h2>
     <div class="grid">
-      <div class="card"><h3>信号</h3><p>日线收盘计算 DIF = EMA(close,5) − EMA(close,20)，DEA = EMA(DIF,5)；DIF 上穿 DEA 且 DIF&gt;0 → 次日开盘买入；DIF 下穿 DEA → 次日开盘卖出；其余空仓。</p></div>
+      <div class="card"><h3>纳指 513100 · TREAD</h3><p>收盘 &gt; 过去 15 日最高价且收盘 &gt; 50 日均线 → 次日开盘买入；收盘 &lt; 持仓期最高收盘 × (1 − 4%) → 次日开盘离场；再满足入场条件买回。突破跟随趋势，移动止损砍回撤。</p></div>
+      <div class="card"><h3>白酒 512690 · MACD0</h3><p>日线收盘计算 DIF = EMA(close,5) − EMA(close,20)，DEA = EMA(DIF,5)；DIF 上穿 DEA 且 DIF&gt;0 → 次日开盘买入；DIF 下穿 DEA → 次日开盘卖出；其余空仓。</p></div>
       <div class="card"><h3>数据与前复权</h3><p>新浪 <code>getKLineData</code> 日线（最多 1970 根）：513100 自 2018-11-14、512690 自 2019-05-06。513100 在 2022-01-14 前 ×0.2；512690 在 2021-05-17 前 ×0.5、2021-12-31 前 ×0.965/(0.965+0.35)。</p></div>
-      <div class="card"><h3>结论提示</h3><p>对白酒 512690，MACD0 长期跑赢持有且回撤小得多；对纳指 513100，长期持有远强于 MACD0 择时。App 会直接标注「长期对比：MACD0 择时更强 / 持有更强」。</p></div>
+      <div class="card"><h3>长期对比</h3><p>513100：TREAD +441.22% vs 持有 +344.62%（回撤 -15.33% vs -28.6%，夏普 1.41 vs 0.77）；512690：MACD0 +116.11% vs 持有 +40.17%（回撤 -20.01% vs -66.44%，夏普 0.59 vs 0.20）。App 会直接标注「长期对比：TREAD 择时更强 / MACD0 择时更强」。</p></div>
     </div>
   </section>
 

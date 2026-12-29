@@ -1,6 +1,6 @@
 name: QuantGo
 id: app.quantgo.research
-version: 0.1.0
+version: 0.2.0
 
 icon:
   png: assets/Icon.png

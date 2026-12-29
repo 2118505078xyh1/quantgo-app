@@ -1,7 +1,7 @@
-//go:generate go run ./cmd/genicon
-//
 // Command QuantGo 是一个只研究两只 ETF（纳指 513100、白酒 512690）的 NSGo 原生 App：
 // 自动更新行情、MACD0 趋势策略 vs 持有、分年度/参数稳健性/分钟执行校验。
+//
+//go:generate go run ./cmd/genicon
 package main
 
 import (
@@ -155,7 +155,7 @@ func bodyFor(snap quant.Snapshot, refresh func()) core.Node {
 		children = append(children, assetCard(a))
 	}
 	children = append(children, core.Text{
-		Content: "策略：MACD0（默认 5/20/5）零轴过滤 —— DIF 上穿 DEA 且 DIF>0 时次日开盘满仓，DIF 下穿 DEA 时次日开盘空仓；ETF 成本、±10% 涨跌停、量限 10%；白酒 T+1、纳指 T+0；前复权日线。仅用于量化研究，不构成投资建议。",
+		Content: "策略：纳指 513100 用 TREAD 突破+移动止损（15 日新高且收盘>MA50 入场；自持仓最高收盘回撤 4% 离场；再满足条件买回）；白酒 512690 用 MACD0 零轴趋势（5/20/5：DIF 上穿 DEA 且 DIF>0 次日开盘满仓，下穿 DEA 空仓）。ETF 成本、±10% 涨跌停、量限 10%、T+1/T+0、前复权日线。仅用于量化研究，不构成投资建议。",
 		Style:   core.Style{FontSize: 11, Color: cMuted},
 	})
 	return core.View{Style: core.Style{Gap: 12}, Children: children}
@@ -372,8 +372,12 @@ func assetCard(a quant.AssetResult) core.Node {
 	}
 	betterText := "长期对比：持有更强"
 	betterBg, betterBorder, betterFg := core.RGB(0x122a44), cBlue, core.RGB(0x9cc9ff)
-	if a.Better == "macd0" {
-		betterText = "长期对比：MACD0 择时更强"
+	if a.Better != "hold" {
+		short := a.StrategyShort
+		if short == "" {
+			short = "策略"
+		}
+		betterText = "长期对比：" + short + "更强"
 		betterBg, betterBorder, betterFg = core.RGB(0x332713), cGold, core.RGB(0xf5cd8e)
 	}
 
@@ -401,7 +405,7 @@ func assetCard(a quant.AssetResult) core.Node {
 		},
 	}
 	meta := core.Text{
-		Content: fmt.Sprintf("最新 %s · 策略 MACD %s · 数据 %s ~ %s（%d 日）", a.Date, a.Params, m.Start, m.End, m.Days),
+		Content: fmt.Sprintf("最新 %s · 策略 %s（%s） · 数据 %s ~ %s（%d 日）", a.Date, a.StrategyName, a.Params, m.Start, m.End, m.Days),
 		Style:   core.Style{FontSize: 11, Color: cMuted},
 	}
 
