@@ -76,7 +76,7 @@ type Snapshot struct {
 	Portfolio PortfolioResult `json:"portfolio"`
 }
 
-// BuildSnapshot 从原始行情构建两只 ETF 的研究快照。
+// BuildSnapshot 从原始行情构建研究池全部 ETF 的研究快照。
 func BuildSnapshot(raw RawData) Snapshot {
 	snap := Snapshot{FetchedAt: raw.FetchedAt}
 	for _, a := range Assets {
@@ -108,6 +108,14 @@ func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short stri
 		w, err = MACD0VolWeights(closes, p, vf)
 		return fmt.Sprintf("%d/%d/%d·%d日波动<%.0f%%", p.Fast, p.Slow, p.Signal, vf.N, vf.MaxVol*100),
 			"MACD0 + 波动率闸门", "MACD0+波动率", w, err
+	case "hold":
+		// 长期持有：该标的的择时（TREAD / MACD0+波动率）在 2020 起全样本里都跑输持有，
+		// 不做择时，只作为组合的分散腿（由组合层状态预算与波动目标控风险）。
+		w = make([]float64, len(bars))
+		for i := range w {
+			w[i] = 1
+		}
+		return "不做择时", "长期持有（择时无效）", "长期持有", w, nil
 	case "", "macd0":
 		p := DefaultParams
 		w, err = MACD0Weights(closes, p)
@@ -190,6 +198,9 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 
 func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options, si int) []NeighborRow {
 	out := make([]NeighborRow, 0, 5)
+	if a.Strategy == "hold" {
+		return nil
+	}
 	if a.Strategy == "tread" {
 		params := []TREADParams{
 			DefaultTREAD,

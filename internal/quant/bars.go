@@ -30,35 +30,108 @@ type Asset struct {
 	Kind         string
 	Index        string
 	T1           bool
-	Strategy     string // "tread" 或 "macd0"
+	Strategy     string // "tread" / "macd0vol" / "hold"
 	Actions      []Action
 	MinuteScales []int
+	// Sleeve 风险预算分组："core" 主攻腿 / "satellite" 分散腿。
+	Sleeve string
 }
 
-// Assets 只研究纳指与白酒两只 ETF。
+// 风险预算分组（Layer 3 资金分配用）。
+const (
+	SleeveCore      = "core"
+	SleeveSatellite = "satellite"
+)
+
+// Assets 研究池：两条主攻腿（纳指、白酒）+ 十一条分散腿。
 //
-// 公司行为来自新浪 hfq.js：
-//   - 513100：2022-01-14 份额 1→5（拆分），此前价格 × 0.2；
-//   - 512690：2021-05-17 份额 1→2（拆分），此前价格 × 0.5；
-//     2021-12-31 每份分红 0.35 元（除息日收盘 0.965），此前价格 × 0.965/(0.965+0.35)。
+// 公司行为来自新浪 hfq.js（前复权 = 事件前价格乘以因子）：
+//   - 513100：2022-01-14 份额 1→5（拆分），此前 × 0.2；
+//   - 512690：2021-05-17 份额 1→2（拆分），此前 × 0.5；
+//     2021-12-31 每份分红 0.35 元（除息日收盘 0.965），此前 × 0.965/(0.965+0.35)；
+//   - 513500：2022-03-30 份额 1→2（拆分），此前 × 0.5；
+//   - 512890：2021-10-25 份额 1→2（拆分），此前 × 0.5；
+//   - 512910：2023-11-06/12-04/12-20 三次分红（累计 0.1398 元），
+//     按除息日收盘 P 折算：此前 × P/(P+当次分红)（P = 1.018 / 0.912 / 0.833）。
+//
+// 「小麦」没有对应的 A 股期货 ETF：用豆粕 ETF（159985，农产品期货）作为农产品腿替代；
+// 粮食 ETF（159587 等）是粮食产业股票指数，且 2024-08 才上市，不满足 2020 起算。
 var Assets = []Asset{
 	{
 		Code: "513100", Name: "纳指ETF国泰", Kind: "跨境ETF · T+0", Index: "纳斯达克100",
-		T1: false, Strategy: "tread", Actions: []Action{{Before: "2022-01-14", Factor: 0.2}},
+		T1: false, Strategy: "tread", Sleeve: SleeveCore,
+		Actions: []Action{{Before: "2022-01-14", Factor: 0.2}},
 	},
 	{
 		Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
-		T1: true, Strategy: "macd0vol",
+		T1: true, Strategy: "macd0vol", Sleeve: SleeveCore,
 		Actions: []Action{
 			{Before: "2021-05-17", Factor: 0.5},
 			{Before: "2021-12-31", Factor: 0.965 / (0.965 + 0.35)},
 		},
 		MinuteScales: []int{60, 30},
 	},
+	{
+		Code: "518880", Name: "黄金ETF华安", Kind: "商品ETF · T+0", Index: "上海金",
+		T1: false, Strategy: "tread", Sleeve: SleeveSatellite,
+	},
+	{
+		Code: "161226", Name: "国投白银LOF", Kind: "商品LOF · T+1", Index: "白银期货",
+		T1: true, Strategy: "tread", Sleeve: SleeveSatellite,
+	},
+	{
+		Code: "501018", Name: "南方原油LOF", Kind: "商品LOF · T+1", Index: "国际原油",
+		T1: true, Strategy: "tread", Sleeve: SleeveSatellite,
+	},
+	{
+		Code: "159985", Name: "豆粕ETF华夏", Kind: "商品ETF · T+0", Index: "豆粕期货（农产品替代）",
+		T1: false, Strategy: "hold", Sleeve: SleeveSatellite,
+	},
+	{
+		Code: "513500", Name: "标普500ETF博时", Kind: "跨境ETF · T+0", Index: "标普500",
+		T1: false, Strategy: "tread", Sleeve: SleeveSatellite,
+		Actions: []Action{{Before: "2022-03-30", Factor: 0.5}},
+	},
+	{
+		Code: "512550", Name: "富时A50ETF嘉实", Kind: "股票型ETF · T+1", Index: "富时中国A50",
+		T1: true, Strategy: "tread", Sleeve: SleeveSatellite,
+	},
+	{
+		Code: "513030", Name: "德国ETF华安", Kind: "跨境ETF · T+0", Index: "德国DAX",
+		T1: false, Strategy: "hold", Sleeve: SleeveSatellite,
+	},
+	{
+		Code: "513520", Name: "日经ETF华夏", Kind: "跨境ETF · T+0", Index: "日经225",
+		T1: false, Strategy: "tread", Sleeve: SleeveSatellite,
+	},
+	{
+		Code: "159920", Name: "恒生ETF华夏", Kind: "跨境ETF · T+0", Index: "恒生指数",
+		T1: false, Strategy: "tread", Sleeve: SleeveSatellite,
+	},
+	{
+		Code: "512910", Name: "A100ETF广发", Kind: "股票型ETF · T+1", Index: "中证A100",
+		T1: true, Strategy: "tread", Sleeve: SleeveSatellite,
+		Actions: []Action{
+			{Before: "2023-11-06", Factor: 1.018 / (1.018 + 0.0492)},
+			{Before: "2023-12-04", Factor: 0.912 / (0.912 + 0.0478)},
+			{Before: "2023-12-20", Factor: 0.833 / (0.833 + 0.0428)},
+		},
+	},
+	{
+		Code: "512890", Name: "红利低波ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "中证红利低波动",
+		T1: true, Strategy: "hold", Sleeve: SleeveSatellite,
+		Actions: []Action{{Before: "2021-10-25", Factor: 0.5}},
+	},
 }
 
 // Symbols 代码 -> 新浪符号。
-var Symbols = map[string]string{"513100": "sh513100", "512690": "sh512690"}
+var Symbols = map[string]string{
+	"513100": "sh513100", "512690": "sh512690",
+	"518880": "sh518880", "161226": "sz161226", "501018": "sh501018",
+	"159985": "sz159985", "513500": "sh513500", "512550": "sh512550",
+	"513030": "sh513030", "513520": "sh513520", "159920": "sz159920",
+	"512910": "sh512910", "512890": "sh512890",
+}
 
 // Bar 一根 K 线。Date 日线为 YYYY-MM-DD，分钟线为 YYYY-MM-DD HH:MM:SS。
 type Bar struct {
@@ -179,7 +252,30 @@ func FetchBars(ctx context.Context, client *http.Client, symbol string, scale, d
 	return ParseBars(string(body))
 }
 
-// FetchRaw 抓两只 ETF 的日线（各 1970 根）与 512690 的 60/30 分钟线。
+// fetchBarsRetry 抓取失败时重试 3 次（Actions 里 13 只标的逐个抓，避免单次抖动毁掉整份快照）。
+func fetchBarsRetry(ctx context.Context, client *http.Client, sym string, scale, datalen int) ([]Bar, error) {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt) * 400 * time.Millisecond):
+			}
+		}
+		bars, err := FetchBars(ctx, client, sym, scale, datalen)
+		if err == nil && len(bars) > 0 {
+			return bars, nil
+		}
+		if err == nil {
+			err = fmt.Errorf("返回为空")
+		}
+		lastErr = err
+	}
+	return nil, lastErr
+}
+
+// FetchRaw 抓研究池全部标的的日线（各 1970 根）与有分钟配置标的的 60/30 分钟线。
 func FetchRaw(ctx context.Context) (RawData, error) {
 	client := &http.Client{Timeout: 25 * time.Second}
 	raw := RawData{
@@ -189,21 +285,15 @@ func FetchRaw(ctx context.Context) (RawData, error) {
 	}
 	for _, a := range Assets {
 		sym := Symbols[a.Code]
-		daily, err := FetchBars(ctx, client, sym, 240, 1970)
+		daily, err := fetchBarsRetry(ctx, client, sym, 240, 1970)
 		if err != nil {
 			return RawData{}, fmt.Errorf("%s 日线抓取失败：%w", a.Code, err)
 		}
-		if len(daily) == 0 {
-			return RawData{}, fmt.Errorf("%s 日线为空", a.Code)
-		}
 		raw.Daily[a.Code] = daily
 		for _, scale := range a.MinuteScales {
-			mb, err := FetchBars(ctx, client, sym, scale, 1970)
+			mb, err := fetchBarsRetry(ctx, client, sym, scale, 1970)
 			if err != nil {
 				return RawData{}, fmt.Errorf("%s %d 分钟抓取失败：%w", a.Code, scale, err)
-			}
-			if len(mb) == 0 {
-				continue
 			}
 			if raw.Minute[a.Code] == nil {
 				raw.Minute[a.Code] = map[string][]Bar{}

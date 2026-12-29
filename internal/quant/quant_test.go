@@ -180,9 +180,10 @@ func TestRunBarsT1Minute(t *testing.T) {
 }
 
 func TestBuildSnapshot(t *testing.T) {
-	// 构造 200 天缓涨序列（两只标的），检查快照结构完整、无错误。
+	// 构造 200 天缓涨序列（研究池全部标的），检查快照结构完整、无错误。
 	raw := RawData{FetchedAt: "2026-12-28 15:00:00", Daily: map[string][]Bar{}, Minute: map[string]map[string][]Bar{}}
-	for _, code := range []string{"513100", "512690"} {
+	for _, a := range Assets {
+		code := a.Code
 		var bars []Bar
 		price := 1.0
 		for i := 0; i < 200; i++ {
@@ -196,19 +197,26 @@ func TestBuildSnapshot(t *testing.T) {
 		raw.Daily[code] = bars
 	}
 	snap := BuildSnapshot(raw)
-	if len(snap.Assets) != 2 {
-		t.Fatalf("assets=%d, want 2", len(snap.Assets))
+	if len(snap.Assets) != len(Assets) {
+		t.Fatalf("assets=%d, want %d", len(snap.Assets), len(Assets))
 	}
 	for _, a := range snap.Assets {
 		if a.Error != "" {
 			t.Errorf("%s 快照错误：%s", a.Code, a.Error)
 		}
-		if a.Metrics.Days != 200 || len(a.Yearly) == 0 || len(a.Neighbors) == 0 || len(a.Curve.Dates) == 0 {
+		noNeighbors := a.Strategy == "hold"
+		if a.Metrics.Days != 200 || len(a.Yearly) == 0 || len(a.Curve.Dates) == 0 || (!noNeighbors && len(a.Neighbors) == 0) {
 			t.Errorf("%s 快照不完整：%+v", a.Code, a.Metrics)
 		}
 		if a.TargetText != "持有" && a.TargetText != "空仓" {
 			t.Errorf("%s TargetText=%q", a.Code, a.TargetText)
 		}
+	}
+	if snap.Portfolio.Error != "" {
+		t.Errorf("组合快照错误：%s", snap.Portfolio.Error)
+	}
+	if len(snap.Portfolio.Legs) != len(Assets) {
+		t.Errorf("组合腿数=%d, want %d", len(snap.Portfolio.Legs), len(Assets))
 	}
 }
 

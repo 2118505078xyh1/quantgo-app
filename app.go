@@ -1,4 +1,4 @@
-// Command QuantGo 是一个只研究两只 ETF（纳指 513100、白酒 512690）的 NSGo 原生 App：
+// Command QuantGo 是一个多资产 ETF（2 条主攻腿 + 11 条分散腿）的 NSGo 原生 App：
 // 自动更新行情、MACD0 趋势策略 vs 持有、分年度/参数稳健性/分钟执行校验。
 //
 //go:generate go run ./cmd/genicon
@@ -97,7 +97,7 @@ func rootWithLoader(cx *core.Scope, loader func(context.Context) (quant.Snapshot
 		Children: []core.Node{
 			core.View{Style: core.Style{FlexGrow: 1, Gap: 2}, Children: []core.Node{
 				core.Text{Content: "QuantGo", Style: core.Style{FontSize: 20, FontWeight: core.FontWeightBold, Color: cText}},
-				core.Text{Content: "只研究两只 ETF：纳指 513100 · 白酒 512690", Style: core.Style{FontSize: 11, Color: cMuted}},
+				core.Text{Content: "多资产研究池：2 条主攻腿（纳指 513100 · 白酒 512690）+ 11 条分散腿", Style: core.Style{FontSize: 11, Color: cMuted}},
 			}},
 			ui.Button{
 				TextFunc: func() string {
@@ -142,7 +142,7 @@ func bodyFor(snap quant.Snapshot, refresh func()) core.Node {
 		return core.View{
 			Style: core.Style{Gap: 12, Padding: core.All(24), AlignItems: core.AlignCenter},
 			Children: []core.Node{
-				core.Text{Content: "正在获取两只 ETF 的行情数据…", Style: core.Style{FontSize: 14, Color: cMuted}},
+				core.Text{Content: "正在获取研究池 ETF 的行情数据…", Style: core.Style{FontSize: 14, Color: cMuted}},
 				ui.Button{Text: "立即刷新", OnPress: refresh, TestID: "refresh-empty"},
 			},
 		}
@@ -195,7 +195,7 @@ func regimeColor(r quant.Regime) (bg, border, fg core.Color) {
 	}
 }
 
-// portfolioCard 组合层（四层框架）卡片：状态灯、指标、两条腿、年度胜率表。
+// portfolioCard 组合层（四层框架）卡片：状态灯、指标、资产腿、年度胜率表。
 func portfolioCard(p quant.PortfolioResult) core.Node {
 	if p.Error != "" {
 		return core.View{
@@ -216,7 +216,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 			pill("状态灯："+p.StateText, bg, border, fg),
 			pill("敞口 "+pct(p.Exposure), cTile, cLine, cMuted),
 			pill("风险预算 "+pct(p.Budget), cTile, cLine, cMuted),
-			pill("两腿相关 "+num(p.Correlation, 3), cTile, cLine, cMuted),
+			pill("平均两两相关 "+num(p.Correlation, 3), cTile, cLine, cMuted),
 			pill(fmt.Sprintf("年度胜率 %d/%d", p.YearWins, p.YearTotal), core.RGB(0x332713), cGold, core.RGB(0xf5cd8e)),
 		},
 	}
@@ -503,7 +503,9 @@ func assetCard(a quant.AssetResult) core.Node {
 	}
 	betterText := "长期对比：持有更强"
 	betterBg, betterBorder, betterFg := core.RGB(0x122a44), cBlue, core.RGB(0x9cc9ff)
-	if a.Better != "hold" {
+	if a.Strategy == "hold" {
+		betterText = "长期持有 · 不做择时"
+	} else if a.Better != "hold" {
 		short := a.StrategyShort
 		if short == "" {
 			short = "策略"

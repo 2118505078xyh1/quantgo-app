@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QuantGo · 纳指 513100 × 白酒 512690</title>
-<meta name="description" content="只研究纳指 513100 与白酒 512690 两只 ETF 的网页版量化看板：策略 vs 持有、分年度、参数稳健性与分钟执行校验。">
+<title>QuantGo · 多资产 ETF 量化看板</title>
+<meta name="description" content="多资产 ETF 量化研究看板：纳指、白酒、黄金、白银、原油、豆粕、标普、富时A50、德国、日经、恒生、中证A100、红利低波，各自策略 vs 持有 + 四层组合框架。">
 <style>
 :root{--bg:#0b1020;--card:#121a2e;--line:#1f2b46;--tile:#0e1628;--text:#e6edf7;--muted:#8b9bb5;--gold:#f0b85c;--blue:#5aa7ff;--red:#ef5353;--green:#23b26b}
 *{box-sizing:border-box}
@@ -68,7 +68,7 @@ th{color:var(--muted);font-weight:600}
 <header>
   <div class="hrow">
     <div class="brand">QuantGo <span>网页版</span></div>
-    <div class="sub">两只 ETF（纳指 513100 · 白酒 512690）+ 四层组合框架（暂停 APK/Windows 发版，主线在网页）</div>
+    <div class="sub">多资产 ETF 研究池（2 条主攻腿 + 11 条分散腿）+ 四层组合框架（暂停 APK/Windows 发版，主线在网页）</div>
     <a href="https://github.com/2118505078xyh1/quantgo-app" target="_blank" rel="noopener">源码仓库</a>
     <button id="btn-refresh" type="button">刷新页面</button>
   </div>
@@ -80,11 +80,11 @@ th{color:var(--muted);font-weight:600}
 </header>
 <main id="root"><div class="loading">正在加载最新研究快照…</div></main>
 <footer class="foot">
-  <div>策略（统一从 2020-01-02 起算；每只 ETF 各自经过长历史与参数邻域检验，均跑赢各自持有基准）：
-    <br>· <b>纳指 513100 · TREAD 突破 + 移动止损</b>：收盘 &gt; 过去 15 日最高价且收盘 &gt; MA50 → 次日开盘买入；收盘 &lt; 持仓期最高收盘 × (1 − 4%) → 次日开盘离场；再满足条件买回。T+0。自 2020-01-02：+318.36% vs 持有 +240.74%，回撤 -15.43% vs -28.57%，夏普 1.35 vs 0.72。
-    <br>· <b>白酒 512690 · MACD0 + 波动率闸门（5/20/5，20 日年化波动 &lt; 32%）</b>：DIF 上穿 DEA 且 DIF&gt;0 → 次日开盘满仓；DIF 下穿 DEA 或波动率超阈值 → 次日开盘空仓。T+1。自 2020-01-02：+211.81% vs 持有 +7.59%，回撤 -10.06% vs -66.44%，夏普 1.20 vs 0.09。
+  <div>研究池（统一从 2020-01-02 起算）：
+    <br>· <b>主攻腿 · 70% 风险预算</b>：<b>纳指 513100 · TREAD</b>（突破 15 日高点 + MA50，4% 移动止损；2020 起 +321.59% vs 持有 +243.36%，最大回撤 -15.43% vs -28.57%）；<b>白酒 512690 · MACD0 + 波动率闸门</b>（5/20/5，20 日年化波动 &lt; 32%；+211.81% vs 持有 +8.51%，回撤 -10.06% vs -66.44%）。
+    <br>· <b>分散腿 · 30% 风险预算</b>（组内逆波动）：黄金 518880、白银 161226、原油 501018、标普500 513500、富时A50 512550、日经225 513520、恒生 159920、中证A100 512910 用 TREAD；豆粕 159985、德国DAX 513030、红利低波 512890 的择时在全样本反而跑输持有，改为长期持有（不做择时）。A 股暂无小麦期货 ETF，以豆粕 ETF 作农产品腿替代（粮食 ETF 159587 是股票指数且 2024-08 才上市）。
   </div>
-  <div>口径：ETF 成本（佣金 0.025%、最低 5 元、免印花税、滑点 0.025%、冲击 0.1）、100 股/手、±10% 涨跌停、量限 10%；前复权（513100 在 2022-01-14 前 ×0.2；512690 在 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红调整）。白酒附 60/30 分钟执行校验；纳指分钟线源端不完整，只做日线。</div>
+  <div>口径：ETF 成本（佣金 0.025%、最低 5 元、免印花税、滑点 0.025%、冲击 0.1）、100 股/手、±10% 涨跌停、量限 10%；前复权（513100 在 2022-01-14 前 ×0.2；512690 在 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红调整；513500 在 2022-03-30 前 ×0.5；512890 在 2021-10-25 前 ×0.5；512910 三次分红按除息日收盘折算）。白酒附 60/30 分钟执行校验；其余只做日线。</div>
   <div>APK / Windows 安装包已暂停发版（最后版本 v0.2.0 见 <a href="https://github.com/2118505078xyh1/quantgo-app/releases">Releases</a>）。本页仅供量化研究，不构成投资建议，历史回测不代表未来收益。</div>
 </footer>
 <script>
@@ -186,7 +186,7 @@ function renderPortfolio(p) {
   s += '<span class="pfbadge ' + stCls + '">状态灯：' + stText + '</span>';
   s += '<span class="pill">敞口 ' + pct(p.exposure) + '</span>';
   s += '<span class="pill">风险预算 ' + pct(p.budget) + '</span>';
-  s += '<span class="pill">两腿相关 ' + num(p.correlation, 3) + '</span>';
+  s += '<span class="pill">平均两两相关 ' + num(p.correlation, 3) + '</span>';
   s += '<span class="pill">波动目标 ' + pct(p.vol_target) + '</span>';
   s += '<span class="pill gold">年度胜率 ' + p.year_wins + '/' + p.year_total + '</span>';
   s += '</div>';
@@ -202,16 +202,17 @@ function renderPortfolio(p) {
   s += tile('OOS（2024-2026）', pct(p.oos && p.oos.total) + ' / ' + pct(p.oos && p.oos.bench_total), clsPct(p.oos && p.oos.excess), true);
   s += tile('3 倍成本（压力）', pct(p.stress && p.stress.total) + ' / ' + pct(p.stress && p.stress.bench_total), clsPct(p.stress && p.stress.excess), true);
   s += '</div>';
-  s += '<div class="pfcols">';
-  // 左：两条腿
-  s += '<div class="pfcol"><h4>Layer 0/2 · 资产腿与卫星信号</h4>';
-  (p.legs || []).forEach(function(l) {
+  // 资产腿表（全宽）
+  s += '<div class="pfcol" style="margin-bottom:8px"><h4>Layer 0/2 · 资产腿与卫星信号（主攻 core 70% · 分散 satellite 30%）</h4>';
+  var legRows = (p.legs || []).map(function(l) {
     var sc = l.state === 'attack' ? 'st-attack' : (l.state === 'defense' ? 'st-defense' : 'st-neutral');
-    s += '<div class="pfleg"><b>' + l.code + ' ' + (l.name || '') + '</b><span class="pfbadge ' + sc + '">' + (l.state_text || '') + '</span></div>';
-    s += '<div class="pfleg"><span class="muted">资金权重 / 信号 / 波动</span><span>' + pct(l.weight) + ' / ' + pct(l.signal) + ' / ' + pct(l.vol) + '</span></div>';
-    s += '<div class="pfleg"><span class="muted">单腿策略 vs 自身持有</span><span class="' + clsPct(l.total - l.bench_total) + '">' + pct(l.total) + ' / ' + pct(l.bench_total) + '</span></div>';
+    var sl = l.sleeve === 'core' ? '主攻' : '分散';
+    return ['<b>' + l.code + '</b> ' + (l.name || '') + ' <span class="pfbadge ' + sc + '">' + (l.state_text || '') + '</span>',
+      sl, pct(l.weight), pct(l.signal), pct(l.vol),
+      '<span class="' + clsPct(l.total - l.bench_total) + '">' + pct(l.total) + ' vs ' + pct(l.bench_total) + '</span>'];
   });
-  s += '</div>';
+  s += tbl(['腿', '分组', '资金权重', '信号', '波动', '单腿策略 vs 持有'], legRows) + '</div>';
+  s += '<div class="pfcols">';
   // 中：状态历史
   s += '<div class="pfcol"><h4>Layer 1 · 状态灯历史 <span class="muted">最近 30 日</span></h4>';
   var ss = p.state_series || [];
@@ -235,7 +236,7 @@ function renderPortfolio(p) {
       s += '<div class="pfleg"><b>' + (l.code || '') + '</b><span>' + pct(w) + '</span></div>';
     });
   }
-  s += '<div class="muted" style="font-size:11px;margin-top:6px">逆波动分配 + 组合波动目标 + 状态层闸门</div>';
+  s += '<div class="muted" style="font-size:11px;margin-top:6px">分滑块逆波动（主攻 70% / 分散 30%）+ 组合波动目标 + 状态层闸门</div>';
   s += '</div>';
   s += '</div>';
   // 曲线
@@ -262,8 +263,8 @@ function renderAsset(a) {
   }
   var m = a.metrics;
   var onCls = a.target >= 0.5 ? 'pill on' : 'pill off';
-  var betterText = a.better === 'hold' ? '长期对比：持有更强' : '长期对比：' + a.strategy_short + '更强';
-  var betterCls = a.better === 'hold' ? 'pill blue' : 'pill gold';
+  var betterText = a.strategy === 'hold' ? '长期持有 · 不做择时' : (a.better === 'hold' ? '长期对比：持有更强' : '长期对比：' + a.strategy_short + '更强');
+  var betterCls = a.strategy === 'hold' || a.better === 'hold' ? 'pill blue' : 'pill gold';
   var shortName = a.strategy_name || '策略';
   var s = '<section class="card" id="card-' + a.code + '">';
   s += '<div class="ahead">';

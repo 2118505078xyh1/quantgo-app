@@ -115,6 +115,8 @@ type PortfolioLeg struct {
 	Opt Options
 	// BaseWeight 固定资金分配比例（0..1）；StaticWeight=true 时使用。
 	BaseWeight float64
+	// Sleeve 风险预算分组（如 "core" / "satellite"）；配合 SleeveBudget 使用。
+	Sleeve string
 }
 
 // PortfolioConfig 组合参数。
@@ -129,6 +131,11 @@ type PortfolioConfig struct {
 	VolTarget float64
 	// StaticWeight true = 用每条腿的 BaseWeight 固定分配；false = 逆波动分配。
 	StaticWeight bool
+	// SleeveBudget 风险预算分组（Layer 3）：给定时按组分配总预算，
+	// 组内仍用逆波动（1/σ 归一）。例如 core 0.7 / satellite 0.3：
+	// 主攻腿合计拿 70% 风险预算，分散腿合计拿 30%，避免新增低波资产稀释主攻腿超额。
+	// 每条腿的 Sleeve 都必须在 map 里，否则退回全池逆波动。
+	SleeveBudget map[string]float64
 	// CoreFraction 每条腿的「核心底仓」比例（0..1）：
 	//   目标仓位 = baseW × (Core + (1-Core) × 卫星信号)。
 	//   Core=0 = 纯卫星（信号 0/1，满仓或空仓）；Core=0.5 = 一半底仓 + 一半卫星。
@@ -146,6 +153,7 @@ type PortfolioConfig struct {
 type PortfolioLegResult struct {
 	Code       string    `json:"code"`
 	Name       string    `json:"name"`
+	Sleeve     string    `json:"sleeve"`
 	Weight     float64   `json:"weight"`
 	Exposure   float64   `json:"exposure"`
 	Signal     float64   `json:"signal"`
@@ -282,12 +290,12 @@ func regimeAt(series []float64, i int, cfg RegimeConfig, vols []float64) Regime 
 
 // pfLegData 内部：一条腿对齐到公共日期轴后的数据。
 type pfLegData struct {
-	code, name string
-	bars       []Bar
-	cl         []float64
-	sig        []float64
-	opt        Options
-	base       float64
+	code, name, sleeve string
+	bars               []Bar
+	cl                 []float64
+	sig                []float64
+	opt                Options
+	base               float64
 }
 
 // pfPrep 把各腿裁到公共交易日轴（缺腿的日期整体剔除）。
@@ -316,7 +324,7 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 			si = 0
 		}
 		p := &pfLegData{
-			code: l.Code, name: l.Name,
+			code: l.Code, name: l.Name, sleeve: l.Sleeve,
 			bars: l.Bars[si:], cl: l.Closes[si:], sig: l.Signal[si:],
 			opt: l.Opt, base: l.BaseWeight,
 		}
@@ -367,7 +375,7 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 }
 
 // pfSimulate 组合层面的撮合回测：一个现金账户 + 每腿持仓。
-func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, bench []float64, weights [][]float64, states []Regime, trades int) {
+func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, bench []float64, weights [][]float64, states []Regime, trades int, baseW []float64) {
 	cash := cfg.Cash
 	if cash <= 0 {
 		cash = DefaultOptions(false).Cash
@@ -395,47 +403,8 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 		legRet[li], legClose[li] = r, c
 	}
 
-	// 固定 / 逆波动权重（逆波动用全样本波动率，属于静态配置，不构成前视）
-	baseW := make([]float64, len(legs))
-	if cfg.StaticWeight {
-		sum := 0.0
-		for i, p := range legs {
-			w := p.base
-			if w <= 0 {
-				w = 1 / float64(len(legs))
-			}
-			baseW[i] = w
-			sum += w
-		}
-		for i := range baseW {
-			baseW[i] /= sum
-		}
-	} else {
-		vols := make([]float64, len(legs))
-		for li := range legs {
-			ss, cnt := 0.0, 0
-			for i := 1; i < n; i++ {
-				ss += legRet[li][i] * legRet[li][i]
-				cnt++
-			}
-			v := 0.2
-			if cnt > 0 {
-				v = math.Sqrt(ss/float64(cnt)) * math.Sqrt(244)
-			}
-			if v <= 0 {
-				v = 0.2
-			}
-			vols[li] = v
-		}
-		sum := 0.0
-		for li := range legs {
-			baseW[li] = 1 / vols[li]
-			sum += baseW[li]
-		}
-		for li := range baseW {
-			baseW[li] /= sum
-		}
-	}
+	// 固定 / 分滑块逆波动 / 全池逆波动权重（逆波动用全样本波动率，属于静态配置，不构成前视）
+	baseW = pfBaseWeights(cfg, legs, legRet)
 
 	// 混合持有基准：起始按 baseW 出资，每腿一直拿着自己的 ETF。
 	benchUnits := make([]float64, len(legs))
@@ -622,7 +591,78 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 		}
 		bench[i] = beq
 	}
-	return nav, bench, weights, states, trades
+	return nav, bench, weights, states, trades, baseW
+}
+
+// pfBaseWeights 计算每条腿的基准资金权重（Layer 3 的风险预算分配）。
+//
+// 优先级：StaticWeight（固定 BaseWeight）> SleeveBudget（分滑块逆波动）> 全池逆波动。
+func pfBaseWeights(cfg PortfolioConfig, legs []*pfLegData, legRet [][]float64) []float64 {
+	n := len(legs)
+	baseW := make([]float64, n)
+	if cfg.StaticWeight {
+		sum := 0.0
+		for i, p := range legs {
+			w := p.base
+			if w <= 0 {
+				w = 1 / float64(n)
+			}
+			baseW[i] = w
+			sum += w
+		}
+		for i := range baseW {
+			baseW[i] /= sum
+		}
+		return baseW
+	}
+	// 每条腿的年化波动率（全样本，静态配置）
+	vols := make([]float64, n)
+	for li := range legs {
+		ss, cnt := 0.0, 0
+		for i := 1; i < len(legRet[li]); i++ {
+			ss += legRet[li][i] * legRet[li][i]
+			cnt++
+		}
+		v := 0.2
+		if cnt > 0 {
+			v = math.Sqrt(ss/float64(cnt)) * math.Sqrt(244)
+		}
+		if v <= 0 {
+			v = 0.2
+		}
+		vols[li] = v
+	}
+	// 分滑块：组间按 SleeveBudget 切分，组内按 1/σ 归一
+	if len(cfg.SleeveBudget) > 0 {
+		ok := true
+		for _, p := range legs {
+			if _, found := cfg.SleeveBudget[p.sleeve]; !found {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			sumInv := map[string]float64{}
+			for li, p := range legs {
+				sumInv[p.sleeve] += 1 / vols[li]
+			}
+			for li, p := range legs {
+				if s := sumInv[p.sleeve]; s > 0 {
+					baseW[li] = cfg.SleeveBudget[p.sleeve] * (1 / vols[li]) / s
+				}
+			}
+			return baseW
+		}
+	}
+	sum := 0.0
+	for li := range legs {
+		baseW[li] = 1 / vols[li]
+		sum += baseW[li]
+	}
+	for li := range baseW {
+		baseW[li] /= sum
+	}
+	return baseW
 }
 
 // pfBuyPrice 买入成交价（含滑点与冲击）与佣金。
@@ -700,7 +740,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			p.opt.MinCommission *= cfg.CostMult
 		}
 	}
-	nav, bench, weights, states, _ := pfSimulate(cfg, legs, dates)
+	nav, bench, weights, states, _, baseW := pfSimulate(cfg, legs, dates)
 
 	res := &Result{Dates: dates, NAV: nav, BenchNAV: bench}
 	m := ComputeMetrics(res, cfg.Cash)
@@ -731,8 +771,9 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	// 单腿结果
 	for li, p := range legs {
 		lg := PortfolioLegResult{
-			Code: p.code, Name: p.name, Weight: 0, Signal: p.sig[len(p.sig)-1],
-			Close: p.bars[len(p.bars)-1].Close, Date: dates[len(dates)-1],
+			Code: p.code, Name: p.name, Sleeve: p.sleeve, Weight: baseW[li],
+			Signal: p.sig[len(p.sig)-1],
+			Close:  p.bars[len(p.bars)-1].Close, Date: dates[len(dates)-1],
 		}
 		// 腿的独立绩效（自己的卫星信号，1 倍资金）
 		legRes := RunBars(p.bars, p.sig, p.opt)
@@ -747,39 +788,28 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			lg.ChangePct = p.bars[len(p.bars)-1].Close/p.bars[len(p.bars)-2].Close - 1
 		}
 		out.Legs = append(out.Legs, lg)
-		_ = li
-	}
-	// 腿权重（用最后一期的目标权重里的 base 部分近似）→ 改为直接给 baseW
-	{
-		sum := 0.0
-		for _, p := range legs {
-			sum += p.base
-		}
-		for i, p := range legs {
-			if sum > 0 {
-				out.Legs[i].Weight = p.base / sum
-			} else {
-				out.Legs[i].Weight = 1 / float64(len(legs))
-			}
-		}
 	}
 
-	// 两腿相关性（策略日收益）
-	if len(legs) == 2 {
-		a := make([]float64, 0, len(dates)-1)
-		b := make([]float64, 0, len(dates)-1)
-		for i := 1; i < len(dates); i++ {
-			ra, rb := legSeries(legs[0], dates, i), legSeries(legs[1], dates, i)
-			_ = ra
-			_ = rb
+	// 相关度：全部腿两两（按各自卫星信号近似的策略日收益）相关性的平均值。
+	if len(legs) >= 2 {
+		series := make([][]float64, len(legs))
+		for li, p := range legs {
+			s := make([]float64, 0, len(dates)-1)
+			for i := 1; i < len(dates); i++ {
+				s = append(s, legRetOf(p, dates, i))
+			}
+			series[li] = s
 		}
-		// 用各腿自身信号序列的收益做相关性（更贴近实际持仓）
-		a, b = a[:0], b[:0]
-		for i := 1; i < len(dates); i++ {
-			a = append(a, legRetOf(legs[0], dates, i))
-			b = append(b, legRetOf(legs[1], dates, i))
+		sum, cnt := 0.0, 0
+		for a := 0; a < len(legs); a++ {
+			for b := a + 1; b < len(legs); b++ {
+				sum += correlation(series[a], series[b])
+				cnt++
+			}
 		}
-		out.Correlation = correlation(a, b)
+		if cnt > 0 {
+			out.Correlation = sum / float64(cnt)
+		}
 	}
 
 	// IS / OOS
@@ -799,7 +829,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 		p.opt.ImpactCoeff *= 3
 		p.opt.MinCommission *= 3
 	}
-	sNav, sBench, _, _, _ := pfSimulate(stressCfg, sLegs, sDates)
+	sNav, sBench, _, _, _, _ := pfSimulate(stressCfg, sLegs, sDates)
 	out.Stress = ComputeMetrics(&Result{Dates: sDates, NAV: sNav, BenchNAV: sBench}, cfg.Cash)
 
 	// 权重历史：每月一条

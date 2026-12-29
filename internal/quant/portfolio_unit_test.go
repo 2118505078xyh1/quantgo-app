@@ -231,6 +231,68 @@ func TestSmaVolSeries(t *testing.T) {
 	}
 }
 
+// TestPortfolioSleeveBudget 分滑块风险预算：主攻 70% / 分散 30%，组内逆波动。
+func TestPortfolioSleeveBudget(t *testing.T) {
+	mk := func(code, sleeve string, step float64) PortfolioLeg {
+		b := flatBars(300, 1.0, step, "2024-01-01")
+		cl := make([]float64, len(b))
+		sig := make([]float64, len(b))
+		for i := range b {
+			cl[i] = b[i].Close
+			sig[i] = 1
+		}
+		opt := DefaultOptions(false)
+		opt.Cash = 1_000_000
+		return PortfolioLeg{Code: code, Name: code, Bars: b, Closes: cl, Signal: sig, Opt: opt, Sleeve: sleeve}
+	}
+	cfg := PortfolioConfig{
+		Legs: []PortfolioLeg{
+			mk("C1", SleeveCore, 0.002), mk("C2", SleeveCore, 0.003),
+			mk("S1", SleeveSatellite, 0.0005), mk("S2", SleeveSatellite, 0.001),
+		},
+		Regime: DefaultRegimeConfig(), UseRegime: false, VolTarget: 0,
+		SleeveBudget: map[string]float64{SleeveCore: 0.7, SleeveSatellite: 0.3},
+		Cash:         1_000_000, Start: "2024-01-01",
+	}
+	res, err := RunPortfolio(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var core, sat float64
+	for _, l := range res.Legs {
+		if l.Sleeve == SleeveCore {
+			core += l.Weight
+		} else {
+			sat += l.Weight
+		}
+	}
+	if math.Abs(core-0.7) > 1e-9 || math.Abs(sat-0.3) > 1e-9 {
+		t.Errorf("滑块权重 core=%.4f sat=%.4f，期望 0.7 / 0.3", core, sat)
+	}
+}
+
+// TestStrategyHold 长期持有策略：信号恒为 1。
+func TestStrategyHold(t *testing.T) {
+	bars := flatBars(30, 1, 0.001, "2024-01-01")
+	cl := make([]float64, len(bars))
+	for i, b := range bars {
+		cl[i] = b.Close
+	}
+	_, _, _, w, err := strategyOf(Asset{Code: "TEST", Strategy: "hold"}, bars, cl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(w) != len(bars) {
+		t.Fatalf("信号长度 %d != %d", len(w), len(bars))
+	}
+	for i, v := range w {
+		if v != 1 {
+			t.Fatalf("hold 信号[%d]=%v，期望 1", i, v)
+		}
+	}
+}
+
+// TestCorrelation 两条序列的皮尔逊相关系数。
 func TestCorrelation(t *testing.T) {
 	x := []float64{1, 2, 3, 4, 5}
 	if got := correlation(x, x); math.Abs(got-1) > 1e-9 {

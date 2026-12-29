@@ -10,14 +10,12 @@ import (
 //	Layer 1 状态层：MA200 ±2% 滞回 + 20 日斜率 + 20 日市场波动 > 35% 防御；
 //	                风险预算 进攻 100% / 中性 100% / 防御 70%
 //	                —— 闸门只作用在组合层，不作用在单资产上。
-//	Layer 3 组合层：逆波动分配 + 组合波动目标 25% + 核心底仓 0%（纯卫星）。
+//	Layer 3 组合层：分滑块逆波动（主攻腿 70% / 分散腿 30%）+ 组合波动目标 25%。
 //
-// 选型依据（2020-01-02 ~ 2026-12-28，47→38 只可交易日的实测）：
-//
-//	逆波动 + 波动目标 25%：+279.17% vs 混合持有 +137.27%，超额 +141.90%，
-//	最大回撤 -8.78%，夏普 1.76，年度胜率 5/7。
-//	核心底仓 >0 会压低超额（0.3 → +96.69%，0.7 → +34.46%），但胜年不变；
-//	固定 70/30 权重的超额更高（+112.70%）但回撤更大（-10.35%）。
+// 主攻腿（core）：513100 TREAD、512690 MACD0+波动率；
+// 分散腿（satellite）：黄金、白银、原油、豆粕、标普、富时A50、德国、日经、恒生、中证A100、红利低波。
+// 滑块把大部分风险预算留给已验证的两条主攻腿，新增资产只拿小比例预算做低相关分散，
+// 避免「摊大饼」把主攻腿的超额稀释掉（全逆波动会把黄金/红利低波这类低波资产权重放得过大）。
 func DefaultPortfolioConfig() PortfolioConfig {
 	return PortfolioConfig{
 		Regime: RegimeConfig{
@@ -28,17 +26,15 @@ func DefaultPortfolioConfig() PortfolioConfig {
 		VolTarget:    0.25,
 		StaticWeight: false,
 		CoreFraction: 0,
-		Cash:         DefaultOptions(false).Cash,
+		SleeveBudget: map[string]float64{
+			SleeveCore:      0.70,
+			SleeveSatellite: 0.30,
+		},
+		Cash: DefaultOptions(false).Cash,
 	}
 }
 
-// PortfolioNames 组合里两条腿的中文名（展示用）。
-var PortfolioNames = map[string]string{
-	"513100": "纳指ETF国泰",
-	"512690": "酒ETF鹏华",
-}
-
-// BuildPortfolio 从原始行情构建组合（用每只 ETF 自己的既有策略作为卫星信号）。
+// BuildPortfolio 从原始行情构建组合（每只 ETF 用自己的策略作为卫星信号，按滑块分配风险预算）。
 func BuildPortfolio(raw RawData) (*PortfolioResult, error) {
 	cfg := DefaultPortfolioConfig()
 	var legs []PortfolioLeg
@@ -59,7 +55,7 @@ func BuildPortfolio(raw RawData) (*PortfolioResult, error) {
 		opt := DefaultOptions(a.T1)
 		legs = append(legs, PortfolioLeg{
 			Code: a.Code, Name: a.Name, Bars: bars, Closes: closes, Signal: sig,
-			Opt: opt, BaseWeight: 0.7,
+			Opt: opt, Sleeve: a.Sleeve,
 		})
 	}
 	cfg.Legs = legs
