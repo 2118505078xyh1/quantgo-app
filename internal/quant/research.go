@@ -1,7 +1,6 @@
 package quant
 
 import (
-	"context"
 	"fmt"
 	"math"
 	"strconv"
@@ -85,15 +84,6 @@ func BuildSnapshot(raw RawData) Snapshot {
 	}
 	snap.Portfolio = BuildPortfolioResult(raw)
 	return snap
-}
-
-// FetchSnapshot 抓最新行情并计算快照。
-func FetchSnapshot(ctx context.Context) (Snapshot, error) {
-	raw, err := FetchRaw(ctx)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	return BuildSnapshot(raw), nil
 }
 
 func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short string, w []float64, err error) {

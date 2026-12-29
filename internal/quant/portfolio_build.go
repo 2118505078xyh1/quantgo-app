@@ -1,7 +1,6 @@
 package quant
 
 import (
-	"context"
 	"fmt"
 )
 
@@ -78,13 +77,4 @@ func BuildPortfolioResult(raw RawData) PortfolioResult {
 		return PortfolioResult{Error: err.Error()}
 	}
 	return *res
-}
-
-// FetchPortfolio 抓行情并构建组合结果。
-func FetchPortfolio(ctx context.Context) (PortfolioResult, error) {
-	raw, err := FetchRaw(ctx)
-	if err != nil {
-		return PortfolioResult{}, err
-	}
-	return BuildPortfolioResult(raw), nil
 }
