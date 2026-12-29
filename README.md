@@ -1,14 +1,24 @@
-# QuantGo App
+# QuantGo（网页为主 · 原 App 仓库）
 
-只研究两只 ETF 的 Go 原生 App（NSGo 界面）：**纳指 ETF 国泰（513100）** 与 **酒 ETF 鹏华（512690）**。
+> **当前主线：网页版（GitHub Pages）**。自 v0.2.0 起暂停 APK / Windows 发版（Releases 仅作存档），专注网页；行情快照由 GitHub Actions 定时生成并随网页发布。
+
+只研究两只 ETF 的量化工具：：**纳指 ETF 国泰（513100）** 与 **酒 ETF 鹏华（512690）**。
 同一套 Go 代码打包 **Android arm64 APK** 与 **Windows 安装包**，自动更新行情数据，也支持 App 内检查新版本（NSGo updater）。
 
-## 下载
+## 入口
 
-- Android APK / Windows 安装包：见 [Releases](https://github.com/2118505078xyh1/quantgo-app/releases)
-- 网页介绍与下载页：<https://2118505078xyh1.github.io/quantgo-app/>
+- **网页版（主线）**：<https://2118505078xyh1.github.io/quantgo-app/> —— 免安装，手机/电脑浏览器直接打开；页面每 60 秒检查新快照。
+- APK / Windows 安装包：已暂停发版，最后版本 **v0.2.0** 见 [Releases](https://github.com/2118505078xyh1/quantgo-app/releases)（仅存档，不再更新）。
 
-## 功能
+## 网页数据如何更新（GitHub Actions 定时快照）
+
+- `.github/workflows/pages.yml` 每 30 分钟（以及 push main、手动触发）在 GitHub Actions 上运行 `go run ./cmd/snapshot -out web-dist/snapshot.json`：
+  - 抓新浪日线（两只 ETF 各 1970 根）与 512690 的 60/30 分钟线；
+  - 用与 App 相同的 `internal/quant` 内核计算两只 ETF 各自策略（TREAD / MACD0）的快照并写 JSON；
+  - 静态页与 `snapshot.json` 一起通过 `actions/deploy-pages` 发布到 GitHub Pages（同源读取，**浏览器无 CORS 问题**）。
+- 网页页面上显示「行情快照生成于」时间；网络失败时旧快照继续保留，下一轮任务再覆盖。
+
+## 功能（网页与 App 共用内核）
 
 - **只看两只 ETF**：纳指 513100（跨境 ETF · T+0，跟踪纳斯达克 100）与白酒 512690（股票型 ETF · T+1，跟踪中证酒指数）。
 - **行情自动更新**：启动即抓取新浪日线（各 1970 根）与 512690 的 60/30 分钟线，每 30 分钟自动刷新一次；也可点「刷新数据」。数据缓存到本机存储，断网时展示上次快照。
@@ -47,7 +57,9 @@ go tool nsgo dev
 go tool nsgo build
 ```
 
-## 发版（自动更新）
+## 版本发版（已暂停）
+
+当前暂停 APK/Windows 发版；以下为保留的脚本说明，需要恢复发版时使用。
 
 `nsgo.yaml` 的 `updates.key` 是更新清单公钥；私钥在本地 `keys/updates-secret.txt`（已 gitignore）。
 发版脚本会递增版本号、用 `keys/quantgo-release.p12` 签名 APK、用私钥签 `nsgo-update.yaml`，再上传到 GitHub Release：
