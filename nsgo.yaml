@@ -1,0 +1,31 @@
+name: QuantGo
+id: app.quantgo.research
+version: 0.1.0
+
+icon:
+  png: assets/Icon.png
+
+dev:
+  target: native
+  hot_reload: true
+
+build:
+  output: dist
+  open: false
+  targets: [windows_x64, android_arm64]
+
+sign:
+  keystore: keys/quantgo-release.p12
+  key_alias: quantgo
+
+release:
+  github: 2118505078xyh1/quantgo-app
+
+updates:
+  key: CxiCK8MXKBSLeWVrYY7asdGu+WMsmzcm+xTxqFSMtHw=
+  mirrors:
+    - https://ghproxy.net/
+  automatic: true
+  automatic_downloads: false
+  interval: 6h
+  legacy_appcasts: false

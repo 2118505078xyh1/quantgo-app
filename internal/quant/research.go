@@ -1,0 +1,258 @@
+package quant
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+)
+
+// TradeView 最近成交（展示用）。
+type TradeView struct {
+	Date   string  `json:"date"`
+	Side   string  `json:"side"`
+	Price  float64 `json:"price"`
+	Shares int     `json:"shares"`
+	PnL    float64 `json:"pnl"`
+	HasPnL bool    `json:"has_pnl"`
+}
+
+// NeighborRow 参数稳健性一行。
+type NeighborRow struct {
+	Params  string  `json:"params"`
+	Current bool    `json:"current"`
+	Total   float64 `json:"total"`
+	CAGR    float64 `json:"cagr"`
+	MDD     float64 `json:"mdd"`
+	Sharpe  float64 `json:"sharpe"`
+	OOS     float64 `json:"oos"`
+}
+
+// MinuteRow 分钟执行校验一行。
+type MinuteRow struct {
+	Scale           int     `json:"scale"`
+	Start           string  `json:"start"`
+	End             string  `json:"end"`
+	Days            int     `json:"days"`
+	DailyTotal      float64 `json:"daily_total"`
+	MinuteTotal     float64 `json:"minute_total"`
+	DailyMDD        float64 `json:"daily_mdd"`
+	MinuteMDD       float64 `json:"minute_mdd"`
+	DailySharpe     float64 `json:"daily_sharpe"`
+	MinuteSharpe    float64 `json:"minute_sharpe"`
+	DailyTrades     int     `json:"daily_trades"`
+	MinuteTrades    int     `json:"minute_trades"`
+	MinuteT1Blocked int     `json:"minute_t1_blocked"`
+}
+
+// AssetResult 一只 ETF 的完整研究结果。
+type AssetResult struct {
+	Code       string        `json:"code"`
+	Name       string        `json:"name"`
+	Kind       string        `json:"kind"`
+	Index      string        `json:"index"`
+	Date       string        `json:"date"`
+	Close      float64       `json:"close"`
+	ChangePct  float64       `json:"change_pct"`
+	Target     float64       `json:"target"`
+	TargetText string        `json:"target_text"`
+	Better     string        `json:"better"`
+	Params     string        `json:"params"`
+	Metrics    Metrics       `json:"metrics"`
+	Yearly     []YearRow     `json:"yearly"`
+	Neighbors  []NeighborRow `json:"neighbors"`
+	Minute     []MinuteRow   `json:"minute"`
+	Curve      Curve         `json:"curve"`
+	Trades     []TradeView   `json:"trades"`
+	Error      string        `json:"error,omitempty"`
+}
+
+// Snapshot 一次完整研究快照（可 JSON 缓存到设备存储）。
+type Snapshot struct {
+	FetchedAt string        `json:"fetched_at"`
+	Assets    []AssetResult `json:"assets"`
+}
+
+// BuildSnapshot 从原始行情构建两只 ETF 的研究快照。
+func BuildSnapshot(raw RawData) Snapshot {
+	snap := Snapshot{FetchedAt: raw.FetchedAt}
+	for _, a := range Assets {
+		snap.Assets = append(snap.Assets, buildAsset(raw, a))
+	}
+	return snap
+}
+
+// FetchSnapshot 抓最新行情并计算快照。
+func FetchSnapshot(ctx context.Context) (Snapshot, error) {
+	raw, err := FetchRaw(ctx)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return BuildSnapshot(raw), nil
+}
+
+func buildAsset(raw RawData, a Asset) AssetResult {
+	out := AssetResult{Code: a.Code, Name: a.Name, Kind: a.Kind, Index: a.Index}
+	dailyRaw := raw.Daily[a.Code]
+	if len(dailyRaw) < 120 {
+		out.Error = fmt.Sprintf("日线只有 %d 根，数据不足", len(dailyRaw))
+		return out
+	}
+	bars := AdjustDaily(dailyRaw, a.Actions)
+	closes := make([]float64, len(bars))
+	for i, b := range bars {
+		closes[i] = b.Close
+	}
+	weights, err := MACD0Weights(closes, DefaultParams)
+	if err != nil {
+		out.Error = err.Error()
+		return out
+	}
+	opt := DefaultOptions(a.T1)
+	res := RunBars(bars, weights, opt)
+	metrics := ComputeMetrics(res, opt.Cash)
+	n := len(bars)
+	last := bars[n-1]
+	prev := bars[n-2].Close
+	target := weights[n-1]
+	targetText := "空仓"
+	if target >= 0.5 {
+		targetText = "持有"
+	}
+	better := "macd0"
+	if metrics.BenchTotal > metrics.Total {
+		better = "hold"
+	}
+	out.Date = last.Date
+	out.Close = finite(last.Close)
+	if prev > 0 {
+		out.ChangePct = finite(last.Close/prev - 1)
+	}
+	out.Target = target
+	out.TargetText = targetText
+	out.Better = better
+	out.Params = fmt.Sprintf("%d/%d/%d", DefaultParams.Fast, DefaultParams.Slow, DefaultParams.Signal)
+	out.Metrics = metrics
+	out.Yearly = YearlyReturns(res)
+	out.Curve = BuildCurve(res, bars, opt.Cash)
+	out.Minute = buildMinuteRows(raw, a, bars, weights, opt)
+	out.Neighbors = buildNeighbors(bars, closes, opt)
+	trs := res.Trades
+	if len(trs) > 12 {
+		trs = trs[len(trs)-12:]
+	}
+	out.Trades = make([]TradeView, 0, len(trs))
+	for _, t := range trs {
+		out.Trades = append(out.Trades, TradeView{
+			Date: t.Date, Side: t.Side, Price: finite(t.Price), Shares: t.Shares,
+			PnL: finite(t.PnL), HasPnL: t.HasPnL,
+		})
+	}
+	return out
+}
+
+func buildNeighbors(bars []Bar, closes []float64, opt Options) []NeighborRow {
+	params := []Params{
+		DefaultParams,
+		{Fast: 6, Slow: 20, Signal: 5},
+		{Fast: 5, Slow: 20, Signal: 6},
+		{Fast: 12, Slow: 26, Signal: 9},
+		{Fast: 3, Slow: 29, Signal: 3},
+	}
+	seen := map[Params]bool{}
+	out := make([]NeighborRow, 0, len(params))
+	for _, p := range params {
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		if err := p.Validate(); err != nil {
+			continue
+		}
+		w, err := MACD0Weights(closes, p)
+		if err != nil {
+			continue
+		}
+		r := RunBars(bars, w, opt)
+		m := ComputeMetrics(r, opt.Cash)
+		out = append(out, NeighborRow{
+			Params:  fmt.Sprintf("%d/%d/%d", p.Fast, p.Slow, p.Signal),
+			Current: p == DefaultParams,
+			Total:   m.Total, CAGR: m.CAGR, MDD: m.MDD, Sharpe: m.Sharpe,
+			OOS: PeriodReturn(r, "2024-01-01"),
+		})
+	}
+	return out
+}
+
+func buildMinuteRows(raw RawData, a Asset, bars []Bar, weights []float64, opt Options) []MinuteRow {
+	idx := make(map[string]int, len(bars))
+	for i, b := range bars {
+		idx[b.Date] = i
+	}
+	var out []MinuteRow
+	for _, scale := range a.MinuteScales {
+		mb := raw.Minute[a.Code][strconv.Itoa(scale)]
+		mb = CompleteDays(mb, scale)
+		if len(mb) == 0 {
+			continue
+		}
+		wm := make([]float64, len(mb))
+		start := 0
+		ok := true
+		for start < len(mb) {
+			d := dayOf(mb[start].Date)
+			end := start + 1
+			for end < len(mb) && dayOf(mb[end].Date) == d {
+				end++
+			}
+			di, found := idx[d]
+			if !found {
+				ok = false
+				break
+			}
+			prev := 0.0
+			if di > 0 {
+				prev = weights[di-1]
+			}
+			nxt := weights[di]
+			for i := start; i < end; i++ {
+				if i == end-1 {
+					wm[i] = nxt
+				} else {
+					wm[i] = prev
+				}
+			}
+			start = end
+		}
+		if !ok {
+			continue
+		}
+		mres := RunBars(mb, wm, opt)
+		first := dayOf(mb[0].Date)
+		last := dayOf(mb[len(mb)-1].Date)
+		di0, di1 := -1, -1
+		for i, b := range bars {
+			if b.Date == first {
+				di0 = i
+			}
+			if b.Date == last {
+				di1 = i
+			}
+		}
+		if di0 < 0 || di1 < di0 {
+			continue
+		}
+		dres := RunBars(bars[di0:di1+1], weights[di0:di1+1], opt)
+		dm := ComputeMetrics(dres, opt.Cash)
+		mm := ComputeMetrics(mres, opt.Cash)
+		out = append(out, MinuteRow{
+			Scale: scale, Start: first, End: last, Days: di1 - di0 + 1,
+			DailyTotal: dm.Total, MinuteTotal: mm.Total,
+			DailyMDD: dm.MDD, MinuteMDD: mm.MDD,
+			DailySharpe: dm.Sharpe, MinuteSharpe: mm.Sharpe,
+			DailyTrades: dm.Trades, MinuteTrades: mm.Trades,
+			MinuteT1Blocked: mm.T1Blocked,
+		})
+	}
+	return out
+}
