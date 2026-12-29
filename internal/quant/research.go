@@ -101,7 +101,7 @@ func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short stri
 	case "tread":
 		p := a.effectiveTread()
 		w, err = TREADWeights(bars, p)
-		ma := "无"
+		ma := "无MA"
 		if p.MaN > 0 {
 			ma = fmt.Sprintf("MA%d", p.MaN)
 		}
