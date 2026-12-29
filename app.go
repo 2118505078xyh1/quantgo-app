@@ -155,7 +155,7 @@ func bodyFor(snap quant.Snapshot, refresh func()) core.Node {
 		children = append(children, assetCard(a))
 	}
 	children = append(children, core.Text{
-		Content: "策略：纳指 513100 用 TREAD 突破+移动止损（15 日新高且收盘>MA50 入场；自持仓最高收盘回撤 4% 离场；再满足条件买回）；白酒 512690 用 MACD0 零轴趋势（5/20/5：DIF 上穿 DEA 且 DIF>0 次日开盘满仓，下穿 DEA 空仓）。ETF 成本、±10% 涨跌停、量限 10%、T+1/T+0、前复权日线。仅用于量化研究，不构成投资建议。",
+		Content: "策略：纳指 513100 用 TREAD 突破+移动止损（15 日新高且收盘>MA50 入场；自持仓最高收盘回撤 4% 离场；再满足条件买回）；白酒 512690 用 MACD0 + 波动率闸门（5/20/5：DIF 上穿 DEA 且 DIF>0 满仓，下穿 DEA 或 20 日年化波动>32% 空仓）。统一从 2020-01-02 起算；ETF 成本、±10% 涨跌停、量限 10%、T+1/T+0、前复权日线。仅用于量化研究，不构成投资建议。",
 		Style:   core.Style{FontSize: 11, Color: cMuted},
 	})
 	return core.View{Style: core.Style{Gap: 12}, Children: children}

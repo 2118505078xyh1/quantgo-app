@@ -100,6 +100,12 @@ func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short stri
 		w, err = TREADWeights(bars, p)
 		return fmt.Sprintf("%d日/%.1f%%/MA%d", p.EntryN, p.TrailPct*100, p.MaN),
 			"TREAD 突破+移动止损", "TREAD 择时", w, err
+	case "macd0vol":
+		p := DefaultParams
+		vf := DefaultVolFilter
+		w, err = MACD0VolWeights(closes, p, vf)
+		return fmt.Sprintf("%d/%d/%d·%d日波动<%.0f%%", p.Fast, p.Slow, p.Signal, vf.N, vf.MaxVol*100),
+			"MACD0 + 波动率闸门", "MACD0+波动率", w, err
 	case "", "macd0":
 		p := DefaultParams
 		w, err = MACD0Weights(closes, p)
@@ -127,6 +133,13 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 		out.Error = err.Error()
 		return out
 	}
+	fullBars := bars
+	si := indexFromDate(fullBars, ResearchStart)
+	if si > len(fullBars)-2 {
+		si = 0
+	}
+	bars = fullBars[si:]
+	weights = weights[si:]
 	opt := DefaultOptions(a.T1)
 	res := RunBars(bars, weights, opt)
 	metrics := ComputeMetrics(res, opt.Cash)
@@ -158,7 +171,7 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	out.Yearly = YearlyReturns(res)
 	out.Curve = BuildCurve(res, bars, opt.Cash)
 	out.Minute = buildMinuteRows(raw, a, bars, weights, opt)
-	out.Neighbors = buildNeighbors(a, bars, closes, opt)
+	out.Neighbors = buildNeighbors(a, fullBars, closes, opt, si)
 	trs := res.Trades
 	if len(trs) > 12 {
 		trs = trs[len(trs)-12:]
@@ -173,7 +186,7 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	return out
 }
 
-func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options) []NeighborRow {
+func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options, si int) []NeighborRow {
 	out := make([]NeighborRow, 0, 5)
 	if a.Strategy == "tread" {
 		params := []TREADParams{
@@ -196,11 +209,39 @@ func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options) []Neighb
 			if err != nil {
 				continue
 			}
-			r := RunBars(bars, w, opt)
+			r := RunBars(bars[si:], w[si:], opt)
 			m := ComputeMetrics(r, opt.Cash)
 			out = append(out, NeighborRow{
 				Params:  fmt.Sprintf("%d/%.1f%%/%d", p.EntryN, p.TrailPct*100, p.MaN),
 				Current: p == DefaultTREAD,
+				Total:   m.Total, CAGR: m.CAGR, MDD: m.MDD, Sharpe: m.Sharpe,
+				OOS: PeriodReturn(r, "2024-01-01"),
+			})
+		}
+		return out
+	}
+	if a.Strategy == "macd0vol" {
+		type combo struct {
+			p  Params
+			vf VolFilter
+		}
+		list := []combo{
+			{p: DefaultParams, vf: DefaultVolFilter},
+			{p: Params{Fast: 6, Slow: 20, Signal: 5}, vf: DefaultVolFilter},
+			{p: Params{Fast: 8, Slow: 20, Signal: 5}, vf: DefaultVolFilter},
+			{p: DefaultParams, vf: VolFilter{N: 20, MaxVol: 0.30}},
+			{p: DefaultParams, vf: VolFilter{N: 20, MaxVol: 0.35}},
+		}
+		for _, c := range list {
+			w, err := MACD0VolWeights(closes, c.p, c.vf)
+			if err != nil {
+				continue
+			}
+			r := RunBars(bars[si:], w[si:], opt)
+			m := ComputeMetrics(r, opt.Cash)
+			out = append(out, NeighborRow{
+				Params:  fmt.Sprintf("%d/%d/%d v%d<%.0f%%", c.p.Fast, c.p.Slow, c.p.Signal, c.vf.N, c.vf.MaxVol*100),
+				Current: c.p == DefaultParams && c.vf == DefaultVolFilter,
 				Total:   m.Total, CAGR: m.CAGR, MDD: m.MDD, Sharpe: m.Sharpe,
 				OOS: PeriodReturn(r, "2024-01-01"),
 			})
@@ -227,7 +268,7 @@ func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options) []Neighb
 		if err != nil {
 			continue
 		}
-		r := RunBars(bars, w, opt)
+		r := RunBars(bars[si:], w[si:], opt)
 		m := ComputeMetrics(r, opt.Cash)
 		out = append(out, NeighborRow{
 			Params:  fmt.Sprintf("%d/%d/%d", p.Fast, p.Slow, p.Signal),
@@ -310,4 +351,14 @@ func buildMinuteRows(raw RawData, a Asset, bars []Bar, weights []float64, opt Op
 		})
 	}
 	return out
+}
+
+// indexFromDate 返回第一个日期 >= date 的下标；没有则返回 len(bars)。
+func indexFromDate(bars []Bar, date string) int {
+	for i, b := range bars {
+		if b.Date >= date {
+			return i
+		}
+	}
+	return len(bars)
 }

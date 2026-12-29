@@ -20,6 +20,9 @@ type Action struct {
 	Factor float64
 }
 
+// ResearchStart 统一回测起点：指标仍用更早的数据预热，净值只从这一天之后计算。
+const ResearchStart = "2020-01-02"
+
 // Asset 一只研究标的。
 type Asset struct {
 	Code         string
@@ -45,7 +48,7 @@ var Assets = []Asset{
 	},
 	{
 		Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
-		T1: true, Strategy: "macd0",
+		T1: true, Strategy: "macd0vol",
 		Actions: []Action{
 			{Before: "2021-05-17", Factor: 0.5},
 			{Before: "2021-12-31", Factor: 0.965 / (0.965 + 0.35)},

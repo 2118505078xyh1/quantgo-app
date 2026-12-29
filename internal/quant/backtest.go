@@ -92,7 +92,7 @@ func RunBars(bars []Bar, weights []float64, opt Options) *Result {
 			}
 		}
 		w := 0.0
-		if i > 0 {
+		if i > 0 && i-1 < len(weights) {
 			w = weights[i-1]
 		}
 		op := b.Open
