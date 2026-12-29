@@ -10,12 +10,14 @@ import (
 //	Layer 1 状态层：MA200 ±2% 滞回 + 20 日斜率 + 20 日市场波动 > 35% 防御；
 //	                风险预算 进攻 100% / 中性 100% / 防御 70%
 //	                —— 闸门只作用在组合层，不作用在单资产上。
-//	Layer 3 组合层：分滑块逆波动（主攻腿 70% / 分散腿 30%）+ 组合波动目标 25%。
+//	Layer 3 组合层：分滑块逆波动（主攻腿 70% / 分散腿 30%）
+//	                + 最多同时持有 5 只（信号为 1 的腿按 20 日动量取前 5，命中腿吃满预算）
+//	                + 组合波动目标 25%。
 //
 // 主攻腿（core）：513100 TREAD、512690 MACD0+波动率；
-// 分散腿（satellite）：黄金、白银、原油、豆粕、标普、富时A50、德国、日经、恒生、中证A100、红利低波。
-// 滑块把大部分风险预算留给已验证的两条主攻腿，新增资产只拿小比例预算做低相关分散，
-// 避免「摊大饼」把主攻腿的超额稀释掉（全逆波动会把黄金/红利低波这类低波资产权重放得过大）。
+// 分散腿（satellite）：黄金、白银、原油、豆粕、标普、富时A50、德国、日经、恒生、中证A100、红利低波，
+// 每只标的的 Strategy 与参数由 cmd/strategysearch 的网格搜索 + 邻域稳健门槛选出。
+// 滑块把大部分风险预算留给已验证的两条主攻腿，新增资产只拿小比例预算做低相关分散。
 func DefaultPortfolioConfig() PortfolioConfig {
 	return PortfolioConfig{
 		Regime: RegimeConfig{
@@ -30,13 +32,20 @@ func DefaultPortfolioConfig() PortfolioConfig {
 			SleeveCore:      0.70,
 			SleeveSatellite: 0.30,
 		},
-		Cash: DefaultOptions(false).Cash,
+		MaxHoldings:    5,
+		RankN:          20,
+		RenormHoldings: true,
+		Cash:           DefaultOptions(false).Cash,
 	}
 }
 
 // BuildPortfolio 从原始行情构建组合（每只 ETF 用自己的策略作为卫星信号，按滑块分配风险预算）。
 func BuildPortfolio(raw RawData) (*PortfolioResult, error) {
-	cfg := DefaultPortfolioConfig()
+	return BuildPortfolioWith(raw, DefaultPortfolioConfig())
+}
+
+// BuildPortfolioWith 用指定配置构建组合（腿来自研究池 Assets；用于参数对比与压力测试）。
+func BuildPortfolioWith(raw RawData, cfg PortfolioConfig) (*PortfolioResult, error) {
 	var legs []PortfolioLeg
 	for _, a := range Assets {
 		dailyRaw := raw.Daily[a.Code]

@@ -25,7 +25,7 @@ var DefaultTREAD = TREADParams{EntryN: 15, TrailPct: 0.04, MaN: 50}
 
 // Validate 校验参数。
 func (p TREADParams) Validate() error {
-	if p.EntryN < 2 || p.MaN < 2 {
+	if p.EntryN < 2 || p.MaN < 0 {
 		return fmt.Errorf("TREAD 参数非法：%+v", p)
 	}
 	if !(p.TrailPct > 0 && p.TrailPct < 1) {
@@ -49,14 +49,16 @@ func TREADWeights(bars []Bar, p TREADParams) ([]float64, error) {
 		}
 	}
 	ma := make([]float64, n)
-	sum := 0.0
-	for i, b := range bars {
-		sum += b.Close
-		if i >= p.MaN {
-			sum -= bars[i-p.MaN].Close
-		}
-		if i >= p.MaN-1 {
-			ma[i] = sum / float64(p.MaN)
+	if p.MaN > 0 {
+		sum := 0.0
+		for i, b := range bars {
+			sum += b.Close
+			if i >= p.MaN {
+				sum -= bars[i-p.MaN].Close
+			}
+			if i >= p.MaN-1 {
+				ma[i] = sum / float64(p.MaN)
+			}
 		}
 	}
 	w := make([]float64, n)
@@ -75,7 +77,7 @@ func TREADWeights(bars []Bar, p TREADParams) ([]float64, error) {
 						hh = bars[j].High
 					}
 				}
-				if bars[i].Close > hh && bars[i].Close > ma[i] {
+				if bars[i].Close > hh && (p.MaN == 0 || bars[i].Close > ma[i]) {
 					state = 1
 					peak = bars[i].Close
 				}

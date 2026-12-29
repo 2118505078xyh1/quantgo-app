@@ -136,6 +136,14 @@ type PortfolioConfig struct {
 	// 主攻腿合计拿 70% 风险预算，分散腿合计拿 30%，避免新增低波资产稀释主攻腿超额。
 	// 每条腿的 Sleeve 都必须在 map 里，否则退回全池逆波动。
 	SleeveBudget map[string]float64
+	// MaxHoldings 同时持有的腿数上限（0 = 不限）。信号为 1 的腿超过上限时，
+	// 按过去 RankN 日动量从强到弱取前 MaxHoldings 条，其余空仓（现金）。
+	MaxHoldings int
+	// RankN 选腿动量的回看窗口（默认 20 日）。
+	RankN int
+	// RenormHoldings true = 把命中腿的基准权重重新归一到 1，让命中的腿吃满风险预算；
+	// false = 未命中的预算留现金。
+	RenormHoldings bool
 	// CoreFraction 每条腿的「核心底仓」比例（0..1）：
 	//   目标仓位 = baseW × (Core + (1-Core) × 卫星信号)。
 	//   Core=0 = 纯卫星（信号 0/1，满仓或空仓）；Core=0.5 = 一半底仓 + 一半卫星。
@@ -190,12 +198,16 @@ type PortfolioResult struct {
 	Correlation float64                `json:"correlation"`
 	YearWins    int                    `json:"year_wins"`
 	YearTotal   int                    `json:"year_total"`
+	MaxHoldings int                    `json:"max_holdings"`
+	Holdings    int                    `json:"holdings"`
 	IS          Metrics                `json:"is"`
 	OOS         Metrics                `json:"oos"`
 	Stress      Metrics                `json:"stress"`
 	Curve       Curve                  `json:"curve"`
 	Weights     []PortfolioWeightPoint `json:"weights"`
-	StateSeries []Regime               `json:"state_series"`
+	// LatestWeights 最新交易日收盘确定的各腿目标权重（与 Legs 同序）。
+	LatestWeights []float64 `json:"latest_weights"`
+	StateSeries   []Regime  `json:"state_series"`
 	// Error 构建失败时的说明（正常为空）。
 	Error string `json:"error,omitempty"`
 }
@@ -474,7 +486,8 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			}
 		}
 
-		// 目标权重：用第 i-1 根的卫星信号（lag=1）
+		// 目标权重：用第 i-1 根的卫星信号（lag=1），最多同时持有 MaxHoldings 条腿。
+		// 有信号的腿超过上限时，按过去 RankN 日动量取最强的前 K 条；其余空仓（现金）。
 		core := cfg.CoreFraction
 		if core < 0 {
 			core = 0
@@ -482,13 +495,63 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 		if core > 1 {
 			core = 1
 		}
+		active := make([]bool, len(legs))
+		activeCount := 0
+		for li := range legs {
+			if i > 0 && legs[li].sig[i-1] > 0 {
+				active[li] = true
+				activeCount++
+			}
+		}
+		if cfg.MaxHoldings > 0 && activeCount > cfg.MaxHoldings {
+			rankN := cfg.RankN
+			if rankN <= 0 {
+				rankN = 20
+			}
+			type cand struct {
+				li    int
+				score float64
+			}
+			cands := make([]cand, 0, activeCount)
+			for li, p := range legs {
+				if !active[li] {
+					continue
+				}
+				score := 0.0
+				if j := i - 1 - rankN; j >= 0 && p.bars[j].Close > 0 {
+					score = p.bars[i-1].Close/p.bars[j].Close - 1
+				} else if p.bars[0].Close > 0 {
+					score = p.bars[i-1].Close/p.bars[0].Close - 1
+				}
+				cands = append(cands, cand{li: li, score: score})
+			}
+			sort.SliceStable(cands, func(a, b int) bool {
+				if cands[a].score != cands[b].score {
+					return cands[a].score > cands[b].score
+				}
+				return legs[cands[a].li].code < legs[cands[b].li].code
+			})
+			for k := cfg.MaxHoldings; k < len(cands); k++ {
+				active[cands[k].li] = false
+			}
+		}
+		selBaseSum := 0.0
+		for li := range legs {
+			if active[li] {
+				selBaseSum += baseW[li]
+			}
+		}
 		tgt := make([]float64, len(legs))
 		for li, p := range legs {
-			s := 0.0
-			if i > 0 {
-				s = p.sig[i-1]
+			if !active[li] {
+				continue
 			}
-			tgt[li] = baseW[li] * (core + (1-core)*s) * budget * scale
+			w := baseW[li]
+			if cfg.RenormHoldings && selBaseSum > 0 {
+				w /= selBaseSum
+			}
+			s := p.sig[i-1]
+			tgt[li] = w * (core + (1-core)*s) * budget * scale
 		}
 		weights[i] = append([]float64(nil), tgt...)
 
@@ -754,6 +817,15 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	out.State = states[len(states)-1]
 	out.StateText = out.State.Text()
 	out.Budget = cfg.Regime.Budget(out.State)
+	out.MaxHoldings = cfg.MaxHoldings
+	if len(weights) > 0 {
+		out.LatestWeights = append([]float64(nil), weights[len(weights)-1]...)
+		for _, w := range weights[len(weights)-1] {
+			if w > 0 {
+				out.Holdings++
+			}
+		}
+	}
 	for _, y := range ys {
 		out.YearTotal++
 		if y.Strategy > y.Bench {

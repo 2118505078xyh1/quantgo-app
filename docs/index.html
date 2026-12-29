@@ -80,9 +80,10 @@ th{color:var(--muted);font-weight:600}
 </header>
 <main id="root"><div class="loading">正在加载最新研究快照…</div></main>
 <footer class="foot">
-  <div>研究池（统一从 2020-01-02 起算）：
-    <br>· <b>主攻腿 · 70% 风险预算</b>：<b>纳指 513100 · TREAD</b>（突破 15 日高点 + MA50，4% 移动止损；2020 起 +321.59% vs 持有 +243.36%，最大回撤 -15.43% vs -28.57%）；<b>白酒 512690 · MACD0 + 波动率闸门</b>（5/20/5，20 日年化波动 &lt; 32%；+211.81% vs 持有 +8.51%，回撤 -10.06% vs -66.44%）。
-    <br>· <b>分散腿 · 30% 风险预算</b>（组内逆波动）：黄金 518880、白银 161226、原油 501018、标普500 513500、富时A50 512550、日经225 513520、恒生 159920、中证A100 512910 用 TREAD；豆粕 159985、德国DAX 513030、红利低波 512890 的择时在全样本反而跑输持有，改为长期持有（不做择时）。A 股暂无小麦期货 ETF，以豆粕 ETF 作农产品腿替代（粮食 ETF 159587 是股票指数且 2024-08 才上市）。
+  <div>研究池（统一从 2020-01-02 起算；每只标的用网格搜索选「全样本最强且参数邻域稳健」的策略）：
+    <br>· <b>主攻腿 · 70% 风险预算</b>：<b>纳指 513100 · TREAD 15/4%/MA50</b>（+321.59% vs 持有 +243.36%，回撤 -15.43% vs -28.57%）；<b>白酒 512690 · MACD0 + 波动率闸门 5/20/5 &lt; 32%</b>（+211.81% vs +8.51%，回撤 -10.06% vs -66.44%）。
+    <br>· <b>分散腿 · 30% 风险预算</b>：黄金 518880 · TREAD 8/5%/MA50（+172.70%）；白银 161226 · TREAD 5/6%/MA50（+325.78%）；原油 501018 · 双均线 EMA15/18（+239.86%）；标普500 513500 · TREAD 12/4% 无MA（+173.87%）；富时A50 512550 · TREAD 20/3%/MA50（+42.76%）；德国 513030 · TREAD 5/10% 无MA（+78.65%）；日经 513520 · TREAD 6/8% 无MA（+138.24%）；恒生 159920 · SMA180（+29.91%）；中证A100 512910 · SMA200±5%（+63.94%）；豆粕 159985、红利低波 512890 保留长期持有。A 股暂无小麦期货 ETF，以豆粕 ETF 作农产品腿替代。
+    <br>· <b>组合层</b>：分滑块逆波动（主攻 70% / 分散 30%），信号为 1 的腿按 20 日动量取前 <b>5</b> 条并吃满风险预算，不足 5 条或全无信号时保持空仓/现金；状态层 100%/100%/70% + 25% 波动目标。2020 起 <b>+549.40%</b> vs 混合持有 +117.27%，最大回撤 <b>-16.38%</b> vs -25.71%，夏普 1.57 vs 0.53，年度胜率 7/7。
   </div>
   <div>口径：ETF 成本（佣金 0.025%、最低 5 元、免印花税、滑点 0.025%、冲击 0.1）、100 股/手、±10% 涨跌停、量限 10%；前复权（513100 在 2022-01-14 前 ×0.2；512690 在 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红调整；513500 在 2022-03-30 前 ×0.5；512890 在 2021-10-25 前 ×0.5；512910 三次分红按除息日收盘折算）。白酒附 60/30 分钟执行校验；其余只做日线。</div>
   <div>APK / Windows 安装包已暂停发版（最后版本 v0.2.0 见 <a href="https://github.com/2118505078xyh1/quantgo-app/releases">Releases</a>）。本页仅供量化研究，不构成投资建议，历史回测不代表未来收益。</div>
@@ -185,12 +186,13 @@ function renderPortfolio(p) {
   s += '<div class="pfname">组合层 · 四层框架</div>';
   s += '<span class="pfbadge ' + stCls + '">状态灯：' + stText + '</span>';
   s += '<span class="pill">敞口 ' + pct(p.exposure) + '</span>';
+  s += '<span class="pill">持仓 ' + (p.holdings || 0) + ' / ' + (p.max_holdings || '∞') + '</span>';
   s += '<span class="pill">风险预算 ' + pct(p.budget) + '</span>';
   s += '<span class="pill">平均两两相关 ' + num(p.correlation, 3) + '</span>';
   s += '<span class="pill">波动目标 ' + pct(p.vol_target) + '</span>';
   s += '<span class="pill gold">年度胜率 ' + p.year_wins + '/' + p.year_total + '</span>';
   s += '</div>';
-  s += '<div class="muted" style="font-size:11px">区间 ' + p.start + ' ~ ' + p.end + '（' + p.days + ' 日）· 基准 = 同样资金分配的混合持有（各腿一直拿着自己的 ETF）</div>';
+  s += '<div class="muted" style="font-size:11px">区间 ' + p.start + ' ~ ' + p.end + '（' + p.days + ' 日）· 基准 = 按滑块资金权重一直持有全部 ETF 的混合持有 · 最多同时持有 5 只，可以空仓</div>';
   s += '<div class="tiles">';
   s += tile('组合总收益', pct(m.total), clsPct(m.total), false);
   s += tile('混合持有', pct(m.bench_total), clsPct(m.bench_total), false);
@@ -203,7 +205,7 @@ function renderPortfolio(p) {
   s += tile('3 倍成本（压力）', pct(p.stress && p.stress.total) + ' / ' + pct(p.stress && p.stress.bench_total), clsPct(p.stress && p.stress.excess), true);
   s += '</div>';
   // 资产腿表（全宽）
-  s += '<div class="pfcol" style="margin-bottom:8px"><h4>Layer 0/2 · 资产腿与卫星信号（主攻 core 70% · 分散 satellite 30%）</h4>';
+  s += '<div class="pfcol" style="margin-bottom:8px"><h4>Layer 0/2 · 资产腿与策略（主攻 core 70% · 分散 satellite 30%；最多同时持有 5 只）</h4>';
   var legRows = (p.legs || []).map(function(l) {
     var sc = l.state === 'attack' ? 'st-attack' : (l.state === 'defense' ? 'st-defense' : 'st-neutral');
     var sl = l.sleeve === 'core' ? '主攻' : '分散';
@@ -225,18 +227,18 @@ function renderPortfolio(p) {
   s += '<div style="line-height:1">' + line + '</div>';
   s += '<div class="muted" style="font-size:11px;margin-top:6px"><span style="color:#23b26b">■</span> 进攻 <span style="color:#f0b85c">■</span> 中性 <span style="color:#ef5353">■</span> 防御</div>';
   s += '</div>';
-  // 右：最新权重
-  s += '<div class="pfcol"><h4>Layer 3 · 最新目标权重</h4>';
-  var ws = p.weights || [];
-  if (ws.length) {
-    var last = ws[ws.length - 1];
-    s += '<div class="muted" style="font-size:11px">' + last.date + '</div>';
-    (last.weights || []).forEach(function(w, i) {
-      var l = (p.legs || [])[i] || {};
-      s += '<div class="pfleg"><b>' + (l.code || '') + '</b><span>' + pct(w) + '</span></div>';
-    });
+  // 右：最新目标权重（最新交易日，而不是月初那条）
+  s += '<div class="pfcol"><h4>Layer 3 · 最新目标权重 <span class="muted">' + (p.end || '') + '</span></h4>';
+  var lw = p.latest_weights || [];
+  if (!lw.length) {
+    var ws = p.weights || [];
+    if (ws.length) lw = ws[ws.length - 1].weights || [];
   }
-  s += '<div class="muted" style="font-size:11px;margin-top:6px">分滑块逆波动（主攻 70% / 分散 30%）+ 组合波动目标 + 状态层闸门</div>';
+  (p.legs || []).forEach(function(l, i) {
+    var w = lw[i] || 0;
+    s += '<div class="pfleg"><b>' + (l.code || '') + '</b><span class="' + (w > 0 ? '' : 'muted') + '">' + (w > 0 ? pct(w) : '空仓') + '</span></div>';
+  });
+  s += '<div class="muted" style="font-size:11px;margin-top:6px">信号为 1 的腿按 20 日动量取前 5 条；命中腿吃满风险预算（主攻 70% / 分散 30%），没有信号则空仓</div>';
   s += '</div>';
   s += '</div>';
   // 曲线

@@ -209,16 +209,20 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	}
 	m := p.Metrics
 	bg, border, fg := regimeColor(p.State)
+	headKids := []core.Node{
+		core.Text{Content: "组合层 · 四层框架", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
+		pill("状态灯："+p.StateText, bg, border, fg),
+		pill("敞口 "+pct(p.Exposure), cTile, cLine, cMuted),
+		pill("风险预算 "+pct(p.Budget), cTile, cLine, cMuted),
+		pill("平均两两相关 "+num(p.Correlation, 3), cTile, cLine, cMuted),
+		pill(fmt.Sprintf("年度胜率 %d/%d", p.YearWins, p.YearTotal), core.RGB(0x332713), cGold, core.RGB(0xf5cd8e)),
+	}
+	if p.MaxHoldings > 0 {
+		headKids = append(headKids, pill(fmt.Sprintf("持仓 %d / %d", p.Holdings, p.MaxHoldings), cTile, cLine, cMuted))
+	}
 	head := core.View{
-		Style: core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter, Wrap: core.Wrap},
-		Children: []core.Node{
-			core.Text{Content: "组合层 · 四层框架", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
-			pill("状态灯："+p.StateText, bg, border, fg),
-			pill("敞口 "+pct(p.Exposure), cTile, cLine, cMuted),
-			pill("风险预算 "+pct(p.Budget), cTile, cLine, cMuted),
-			pill("平均两两相关 "+num(p.Correlation, 3), cTile, cLine, cMuted),
-			pill(fmt.Sprintf("年度胜率 %d/%d", p.YearWins, p.YearTotal), core.RGB(0x332713), cGold, core.RGB(0xf5cd8e)),
-		},
+		Style:    core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter, Wrap: core.Wrap},
+		Children: headKids,
 	}
 	meta := core.Text{
 		Content: fmt.Sprintf("区间 %s ~ %s（%d 日）· 基准 = 同样资金分配的混合持有", p.Start, p.End, p.Days),
@@ -301,7 +305,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 		core.View{Style: core.Style{Gap: 6, Margin: core.Edges{Top: 4}}, Children: metricRows},
 		section("Layer 0/2 · 资产腿与卫星信号", legNodes...),
 		section("Layer 1 · 状态灯历史（最近 30 日）", stateDots...),
-		section("Layer 3 · 组合层（逆波动 + 波动目标 + 状态层闸门）", yearNodes...),
+		section("Layer 3 · 分滑块逆波动 + 最多 5 只 + 波动目标（下面是年度胜率表）", yearNodes...),
 	}
 	return core.View{
 		TestID: "card-portfolio",

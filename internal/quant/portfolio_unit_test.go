@@ -271,6 +271,68 @@ func TestPortfolioSleeveBudget(t *testing.T) {
 	}
 }
 
+// TestPortfolioMaxHoldings 最多同时持有 MaxHoldings 条腿（按动量选强）；无信号则空仓。
+func TestPortfolioMaxHoldings(t *testing.T) {
+	mk := func(code string, step float64) PortfolioLeg {
+		b := flatBars(300, 1.0, step, "2024-01-01")
+		cl := make([]float64, len(b))
+		sig := make([]float64, len(b))
+		for j := range b {
+			cl[j] = b[j].Close
+			sig[j] = 1
+		}
+		opt := DefaultOptions(false)
+		opt.Cash = 1_000_000
+		return PortfolioLeg{Code: code, Name: code, Bars: b, Closes: cl, Signal: sig, Opt: opt}
+	}
+	mkLegs := func() []PortfolioLeg {
+		return []PortfolioLeg{
+			mk("L0", 0.003), mk("L1", 0.002), mk("L2", 0.001), mk("L3", 0.0005),
+		}
+	}
+	cfg := PortfolioConfig{
+		Legs: mkLegs(), Regime: DefaultRegimeConfig(), UseRegime: false, VolTarget: 0,
+		MaxHoldings: 2, RankN: 20, RenormHoldings: true,
+		Cash: 1_000_000, Start: "2024-01-01",
+	}
+	legs, dates, err := pfPrepare(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, weights, _, _, _ := pfSimulate(cfg, legs, dates)
+	for i, w := range weights {
+		cnt, sum := 0, 0.0
+		for _, x := range w {
+			if x > 0 {
+				cnt++
+				sum += x
+			}
+		}
+		if cnt > cfg.MaxHoldings {
+			t.Fatalf("第 %d 日持有 %d 条腿，超过上限 %d：%v", i, cnt, cfg.MaxHoldings, w)
+		}
+		if i > 20 && math.Abs(sum-1) > 1e-9 {
+			t.Fatalf("第 %d 日命中腿归一后权重和=%.6f，期望 1：%v", i, sum, w)
+		}
+	}
+	// 全部信号为 0 → 空仓（现金）
+	for li := range cfg.Legs {
+		cfg.Legs[li].Signal = make([]float64, len(cfg.Legs[li].Bars))
+	}
+	legs, dates, err = pfPrepare(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, weights, _, _, _ = pfSimulate(cfg, legs, dates)
+	for i, w := range weights {
+		for _, x := range w {
+			if x != 0 {
+				t.Fatalf("无信号时应空仓，第 %d 日权重=%v", i, w)
+			}
+		}
+	}
+}
+
 // TestStrategyHold 长期持有策略：信号恒为 1。
 func TestStrategyHold(t *testing.T) {
 	bars := flatBars(30, 1, 0.001, "2024-01-01")

@@ -3,6 +3,7 @@ package quant
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 )
 
@@ -98,26 +99,40 @@ func FetchSnapshot(ctx context.Context) (Snapshot, error) {
 func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short string, w []float64, err error) {
 	switch a.Strategy {
 	case "tread":
-		p := DefaultTREAD
+		p := a.effectiveTread()
 		w, err = TREADWeights(bars, p)
-		return fmt.Sprintf("%d日/%.1f%%/MA%d", p.EntryN, p.TrailPct*100, p.MaN),
+		ma := "无"
+		if p.MaN > 0 {
+			ma = fmt.Sprintf("MA%d", p.MaN)
+		}
+		return fmt.Sprintf("%d日/%.1f%%/%s", p.EntryN, p.TrailPct*100, ma),
 			"TREAD 突破+移动止损", "TREAD 择时", w, err
 	case "macd0vol":
-		p := DefaultParams
-		vf := DefaultVolFilter
+		p := a.effectiveMACD()
+		vf := a.effectiveVol()
 		w, err = MACD0VolWeights(closes, p, vf)
 		return fmt.Sprintf("%d/%d/%d·%d日波动<%.0f%%", p.Fast, p.Slow, p.Signal, vf.N, vf.MaxVol*100),
 			"MACD0 + 波动率闸门", "MACD0+波动率", w, err
 	case "hold":
-		// 长期持有：该标的的择时（TREAD / MACD0+波动率）在 2020 起全样本里都跑输持有，
+		// 长期持有：该标的的择时在 2020 起全样本里都跑输持有，
 		// 不做择时，只作为组合的分散腿（由组合层状态预算与波动目标控风险）。
 		w = make([]float64, len(bars))
 		for i := range w {
 			w[i] = 1
 		}
 		return "不做择时", "长期持有（择时无效）", "长期持有", w, nil
+	case "ma":
+		p := a.effectiveMA()
+		w, err = MATrendWeights(bars, p)
+		return fmt.Sprintf("SMA%d±%.1f%%", p.N, p.Hyst*100),
+			"均线趋势（SMA）", "均线趋势", w, err
+	case "dualma":
+		p := a.effectiveDualMA()
+		w, err = DualMAWeights(closes, p)
+		return fmt.Sprintf("EMA%d/EMA%d", p.Fast, p.Slow),
+			"双均线趋势（EMA）", "双均线", w, err
 	case "", "macd0":
-		p := DefaultParams
+		p := a.effectiveMACD()
 		w, err = MACD0Weights(closes, p)
 		return fmt.Sprintf("%d/%d/%d", p.Fast, p.Slow, p.Signal),
 			"MACD0 零轴趋势", "MACD0 择时", w, err
@@ -196,99 +211,132 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	return out
 }
 
+// buildNeighbors 用该标的当前选定的策略参数生成邻域稳健性表（不是默认参数）。
 func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options, si int) []NeighborRow {
-	out := make([]NeighborRow, 0, 5)
 	if a.Strategy == "hold" {
 		return nil
 	}
-	if a.Strategy == "tread" {
-		params := []TREADParams{
-			DefaultTREAD,
-			{EntryN: 12, TrailPct: 0.035, MaN: 50},
-			{EntryN: 12, TrailPct: 0.04, MaN: 50},
-			{EntryN: 20, TrailPct: 0.04, MaN: 50},
-			{EntryN: 15, TrailPct: 0.045, MaN: 50},
-		}
-		seen := map[TREADParams]bool{}
-		for _, p := range params {
-			if seen[p] {
-				continue
-			}
-			seen[p] = true
-			if err := p.Validate(); err != nil {
-				continue
-			}
-			w, err := TREADWeights(bars, p)
-			if err != nil {
-				continue
-			}
-			r := RunBars(bars[si:], w[si:], opt)
-			m := ComputeMetrics(r, opt.Cash)
-			out = append(out, NeighborRow{
-				Params:  fmt.Sprintf("%d/%.1f%%/%d", p.EntryN, p.TrailPct*100, p.MaN),
-				Current: p == DefaultTREAD,
-				Total:   m.Total, CAGR: m.CAGR, MDD: m.MDD, Sharpe: m.Sharpe,
-				OOS: PeriodReturn(r, "2024-01-01"),
-			})
-		}
-		return out
-	}
-	if a.Strategy == "macd0vol" {
-		type combo struct {
-			p  Params
-			vf VolFilter
-		}
-		list := []combo{
-			{p: DefaultParams, vf: DefaultVolFilter},
-			{p: Params{Fast: 6, Slow: 20, Signal: 5}, vf: DefaultVolFilter},
-			{p: Params{Fast: 8, Slow: 20, Signal: 5}, vf: DefaultVolFilter},
-			{p: DefaultParams, vf: VolFilter{N: 20, MaxVol: 0.30}},
-			{p: DefaultParams, vf: VolFilter{N: 20, MaxVol: 0.35}},
-		}
-		for _, c := range list {
-			w, err := MACD0VolWeights(closes, c.p, c.vf)
-			if err != nil {
-				continue
-			}
-			r := RunBars(bars[si:], w[si:], opt)
-			m := ComputeMetrics(r, opt.Cash)
-			out = append(out, NeighborRow{
-				Params:  fmt.Sprintf("%d/%d/%d v%d<%.0f%%", c.p.Fast, c.p.Slow, c.p.Signal, c.vf.N, c.vf.MaxVol*100),
-				Current: c.p == DefaultParams && c.vf == DefaultVolFilter,
-				Total:   m.Total, CAGR: m.CAGR, MDD: m.MDD, Sharpe: m.Sharpe,
-				OOS: PeriodReturn(r, "2024-01-01"),
-			})
-		}
-		return out
-	}
-	params := []Params{
-		DefaultParams,
-		{Fast: 6, Slow: 20, Signal: 5},
-		{Fast: 5, Slow: 20, Signal: 6},
-		{Fast: 12, Slow: 26, Signal: 9},
-		{Fast: 3, Slow: 29, Signal: 3},
-	}
-	seen := map[Params]bool{}
-	for _, p := range params {
-		if seen[p] {
-			continue
-		}
-		seen[p] = true
-		if err := p.Validate(); err != nil {
-			continue
-		}
-		w, err := MACD0Weights(closes, p)
+	out := make([]NeighborRow, 0, 5)
+	add := func(label string, current bool, w []float64, err error) {
 		if err != nil {
-			continue
+			return
 		}
 		r := RunBars(bars[si:], w[si:], opt)
 		m := ComputeMetrics(r, opt.Cash)
 		out = append(out, NeighborRow{
-			Params:  fmt.Sprintf("%d/%d/%d", p.Fast, p.Slow, p.Signal),
-			Current: p == DefaultParams,
-			Total:   m.Total, CAGR: m.CAGR, MDD: m.MDD, Sharpe: m.Sharpe,
-			OOS: PeriodReturn(r, "2024-01-01"),
+			Params: label, Current: current, Total: m.Total, CAGR: m.CAGR, MDD: m.MDD,
+			Sharpe: m.Sharpe, OOS: PeriodReturn(r, "2024-01-01"),
 		})
+	}
+	switch a.Strategy {
+	case "tread":
+		base := a.effectiveTread()
+		label := func(p TREADParams) string {
+			ma := fmt.Sprintf("MA%d", p.MaN)
+			if p.MaN == 0 {
+				ma = "无MA"
+			}
+			return fmt.Sprintf("%d/%.1f%%/%s", p.EntryN, p.TrailPct*100, ma)
+		}
+		seen := map[TREADParams]bool{}
+		list := []TREADParams{
+			base,
+			{EntryN: max(2, base.EntryN-5), TrailPct: base.TrailPct, MaN: base.MaN},
+			{EntryN: base.EntryN + 5, TrailPct: base.TrailPct, MaN: base.MaN},
+			{EntryN: base.EntryN, TrailPct: math.Max(0.01, base.TrailPct-0.01), MaN: base.MaN},
+			{EntryN: base.EntryN, TrailPct: math.Min(0.60, base.TrailPct+0.02), MaN: base.MaN},
+		}
+		for _, p := range list {
+			if seen[p] || p.Validate() != nil {
+				continue
+			}
+			seen[p] = true
+			w, err := TREADWeights(bars, p)
+			add(label(p), p == base, w, err)
+		}
+	case "macd0vol":
+		base := a.effectiveMACD()
+		vf := a.effectiveVol()
+		type combo struct {
+			p  Params
+			vf VolFilter
+		}
+		seen := map[combo]bool{}
+		fastAlt := base.Fast + 1
+		if fastAlt >= base.Slow {
+			fastAlt = max(1, base.Fast-1)
+		}
+		list := []combo{
+			{base, vf},
+			{Params{Fast: fastAlt, Slow: base.Slow, Signal: base.Signal}, vf},
+			{Params{Fast: base.Fast, Slow: base.Slow + 5, Signal: base.Signal}, vf},
+			{base, VolFilter{N: vf.N, MaxVol: math.Max(0.05, vf.MaxVol-0.05)}},
+			{base, VolFilter{N: vf.N, MaxVol: vf.MaxVol + 0.05}},
+		}
+		for _, c := range list {
+			if seen[c] {
+				continue
+			}
+			seen[c] = true
+			w, err := MACD0VolWeights(closes, c.p, c.vf)
+			add(fmt.Sprintf("%d/%d/%d v%d<%.0f%%", c.p.Fast, c.p.Slow, c.p.Signal, c.vf.N, c.vf.MaxVol*100),
+				c.p == base && c.vf == vf, w, err)
+		}
+	case "ma":
+		base := a.effectiveMA()
+		seen := map[MAParams]bool{}
+		list := []MAParams{
+			base,
+			{N: max(2, base.N/2), Hyst: base.Hyst},
+			{N: base.N * 2, Hyst: base.Hyst},
+			{N: base.N, Hyst: math.Min(0.2, base.Hyst+0.01)},
+			{N: base.N, Hyst: math.Max(0, base.Hyst-0.01)},
+		}
+		for _, p := range list {
+			if seen[p] || p.Validate() != nil {
+				continue
+			}
+			seen[p] = true
+			w, err := MATrendWeights(bars, p)
+			add(fmt.Sprintf("SMA%d±%.1f%%", p.N, p.Hyst*100), p == base, w, err)
+		}
+	case "dualma":
+		base := a.effectiveDualMA()
+		seen := map[DualMAParams]bool{}
+		list := []DualMAParams{
+			base,
+			{Fast: base.Fast + 2, Slow: base.Slow},
+			{Fast: max(1, base.Fast/2), Slow: base.Slow},
+			{Fast: base.Fast, Slow: base.Slow + 20},
+			{Fast: base.Fast, Slow: max(base.Fast+1, base.Slow-10)},
+		}
+		for _, p := range list {
+			if seen[p] || p.Validate() != nil {
+				continue
+			}
+			seen[p] = true
+			w, err := DualMAWeights(closes, p)
+			add(fmt.Sprintf("EMA%d/EMA%d", p.Fast, p.Slow), p == base, w, err)
+		}
+	default:
+		// macd0（不带波动率闸门）
+		base := a.effectiveMACD()
+		seen := map[Params]bool{}
+		list := []Params{
+			base,
+			{Fast: max(1, base.Fast-1), Slow: base.Slow, Signal: base.Signal},
+			{Fast: base.Fast + 1, Slow: base.Slow, Signal: base.Signal},
+			{Fast: base.Fast, Slow: base.Slow + 5, Signal: base.Signal},
+			{Fast: base.Fast, Slow: base.Slow, Signal: base.Signal + 2},
+		}
+		for _, p := range list {
+			if seen[p] || p.Validate() != nil {
+				continue
+			}
+			seen[p] = true
+			w, err := MACD0Weights(closes, p)
+			add(fmt.Sprintf("%d/%d/%d", p.Fast, p.Slow, p.Signal), p == base, w, err)
+		}
 	}
 	return out
 }
