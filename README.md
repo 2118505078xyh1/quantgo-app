@@ -12,7 +12,7 @@
 
 ## 网页数据如何更新（GitHub Actions 定时快照）
 
-- `.github/workflows/pages.yml` 每 30 分钟（以及 push main、手动触发）在 GitHub Actions 上运行 `go run ./cmd/snapshot -out web-dist/snapshot.json`：
+- `.github/workflows/pages.yml` 每 30 分钟（UTC 每小时 :07 / :37，避开整点高峰；以及 push main、手动触发）在 GitHub Actions 上运行 `go run ./cmd/snapshot -out web-dist/snapshot.json`：
   - 抓新浪日线（研究池 13 只各 1970 根）与 512690 的 60/30 分钟线（失败自动重试 3 次）；
   - 用与 App 相同的 `internal/quant` 内核计算每只 ETF 策略与组合层的快照并写 JSON；
   - 静态页与 `snapshot.json` 一起通过 `actions/deploy-pages` 发布到 GitHub Pages（同源读取，**浏览器无 CORS 问题**）。

@@ -2,7 +2,8 @@ name: Snapshot and deploy web
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    # 每小时 :07 / :37（UTC）跑：避开整点/半点 Actions 高峰，否则定时任务可能被延迟或丢弃。
+    - cron: "7,37 * * * *"
   push:
     branches: [main]
   workflow_dispatch:
