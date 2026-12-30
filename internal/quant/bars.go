@@ -174,7 +174,8 @@ var Assets = []Asset{
 	},
 	{
 		Code: "512890", Name: "红利低波ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "中证红利低波动",
-		T1: true, Strategy: "hold",
+		T1: true, Strategy: "tech",
+		Tech:    &TechParams{Rule: "rsi", A: 21, C: 35, D: 65},
 		Actions: []Action{{Before: "2021-10-25", Factor: 0.5}},
 	},
 }
