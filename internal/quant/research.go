@@ -128,6 +128,11 @@ func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short stri
 		w, err = DualMAWeights(closes, p)
 		return fmt.Sprintf("EMA%d/EMA%d", p.Fast, p.Slow),
 			"双均线趋势（EMA）", "双均线", w, err
+	case "tech":
+		p := a.effectiveTech()
+		w, err = TechWeights(bars, closes, p)
+		name, short, params := TechLabel(p)
+		return params, name, short, w, err
 	case "", "macd0":
 		p := a.effectiveMACD()
 		w, err = MACD0Weights(closes, p)
@@ -316,6 +321,18 @@ func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options, si int) 
 			seen[p] = true
 			w, err := DualMAWeights(closes, p)
 			add(fmt.Sprintf("EMA%d/EMA%d", p.Fast, p.Slow), p == base, w, err)
+		}
+	case "tech":
+		base := a.effectiveTech()
+		seen := map[TechParams]bool{}
+		for _, p := range techNeighbors(base) {
+			if seen[p] {
+				continue
+			}
+			seen[p] = true
+			w, err := TechWeights(bars, closes, p)
+			_, _, label := TechLabel(p)
+			add(label, p == base, w, err)
 		}
 	default:
 		// macd0（不带波动率闸门）

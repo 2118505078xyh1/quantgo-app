@@ -26,7 +26,7 @@ type Asset struct {
 	Kind         string
 	Index        string
 	T1           bool
-	Strategy     string // "tread" / "macd0vol" / "macd0" / "ma" / "dualma" / "hold"
+	Strategy     string // "tread" / "macd0vol" / "macd0" / "ma" / "dualma" / "tech" / "hold"
 	Actions      []Action
 	MinuteScales []int
 	// 策略参数（nil = 用该策略默认值）；每只标的按网格搜索选定最强参数。
@@ -35,6 +35,7 @@ type Asset struct {
 	Vol    *VolFilter
 	MA     *MAParams
 	DualMA *DualMAParams
+	Tech   *TechParams
 }
 
 // effectiveTread 返回该标的的 TREAD 参数。
@@ -75,6 +76,14 @@ func (a Asset) effectiveDualMA() DualMAParams {
 		return *a.DualMA
 	}
 	return DefaultDualMA
+}
+
+// effectiveTech 返回该标的的技术指标策略参数。
+func (a Asset) effectiveTech() TechParams {
+	if a.Tech != nil {
+		return *a.Tech
+	}
+	return TechParams{Rule: "ema", A: 20}
 }
 
 // Assets 研究池：13 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。

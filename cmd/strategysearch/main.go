@@ -35,6 +35,7 @@ type candidate struct {
 	Vol   *quant.VolFilter    `json:"vol,omitempty"`
 	MA    *quant.MAParams     `json:"ma,omitempty"`
 	Dual  *quant.DualMAParams `json:"dualma,omitempty"`
+	Tech  *quant.TechParams   `json:"tech,omitempty"`
 }
 
 type row struct {
@@ -171,6 +172,14 @@ func main() {
 				w, err := quant.DualMAWeights(fullCloses, p)
 				eval(candidate{Kind: "dualma", Label: fmt.Sprintf("EMA%d/EMA%d", f, s), Dual: &p}, w, err)
 			}
+		}
+
+		// 6) 技术指标策略（MA/EMA/BOLL/SAR/SuperTrend/VWAP/VOL/AVL/MACD/RSI/KDJ/OBV/WR/StochRSI/DMI/MTM/ATR/CCI）
+		for _, tp := range quant.TechGrid() {
+			p := tp
+			w, err := quant.TechWeights(fullBars, fullCloses, p)
+			_, _, label := quant.TechLabel(p)
+			eval(candidate{Kind: "tech:" + p.Rule, Label: label, Tech: &p}, w, err)
 		}
 
 		sort.SliceStable(rows, func(i, j int) bool { return rows[i].Total > rows[j].Total })

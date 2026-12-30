@@ -43,6 +43,7 @@ type cand struct {
 	vol    quant.VolFilter
 	ma     quant.MAParams
 	dual   quant.DualMAParams
+	tech   quant.TechParams
 	total  float64
 	mdd    float64
 	sharpe float64
@@ -86,6 +87,10 @@ func main() {
 			na.Strategy = "dualma"
 			p := c.dual
 			na.DualMA = &p
+		case "tech":
+			na.Strategy = "tech"
+			p := c.tech
+			na.Tech = &p
 		default:
 			na.Strategy = "hold"
 		}
@@ -134,6 +139,10 @@ func printResult(title string, res *quant.PortfolioResult) {
 	for _, y := range res.Yearly {
 		fmt.Printf("  %d: %+8.2f%% vs %+8.2f%%\n", y.Year, y.Strategy*100, y.Bench*100)
 	}
+}
+
+func techKey(p quant.TechParams) string {
+	return fmt.Sprintf("tech|%s|%d|%d|%.4f|%.4f", p.Rule, p.A, p.B, p.C, p.D)
 }
 
 func selectIS(raw quant.RawData, a quant.Asset) (cand, float64, string) {
@@ -231,6 +240,14 @@ func selectIS(raw quant.RawData, a quant.Asset) (cand, float64, string) {
 		}
 	}
 
+	// tech indicators
+	for _, tp := range quant.TechGrid() {
+		p := tp
+		w, err := quant.TechWeights(fullBars, fullCloses, p)
+		_, _, label := quant.TechLabel(p)
+		eval(cand{key: techKey(p), kind: "tech", label: label, tech: p}, w, err)
+	}
+
 	byKey := make(map[string]cand, len(rows))
 	for _, r := range rows {
 		byKey[r.key] = r
@@ -281,6 +298,12 @@ func selectIS(raw quant.RawData, a quant.Asset) (cand, float64, string) {
 				}
 				if c.i2+d >= 0 && c.i2+d < len(dsGrid) && dsGrid[c.i2+d] > c.dual.Fast {
 					keys = append(keys, fmt.Sprintf("dualma|%d|%d", c.i1, c.i2+d))
+				}
+			}
+		case "tech":
+			for _, q := range quant.TechNeighbors(c.tech) {
+				if q != c.tech {
+					keys = append(keys, techKey(q))
 				}
 			}
 		}
