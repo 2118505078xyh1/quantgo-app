@@ -56,7 +56,8 @@ th,td{padding:3px 4px;border-bottom:1px solid #1a253c;text-align:right;white-spa
 th:first-child,td:first-child{text-align:left}
 th{color:var(--muted);font-weight:600}
 .loading{color:var(--muted);padding:40px 0;text-align:center;grid-column:1/-1}
-.foot{padding:0 16px 28px;color:#7e8ea8;font-size:12px;line-height:1.65;max-width:1480px;margin:0 auto}
+.foot{padding:0 16px 24px;color:#7e8ea8;font-size:12px;line-height:1.5;max-width:1480px;margin:0 auto}
+.foot-details{margin-top:6px}
 /* ---- 组合层卡片 ---- */
 .pf{grid-column:1/-1;border-color:#2a3a5c;background:linear-gradient(160deg,#141d33,#101728)}
 .pfhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
@@ -77,27 +78,23 @@ th{color:var(--muted);font-weight:600}
 <body>
 <header>
   <div class="hrow">
-    <div class="brand">QuantGo <span>网页版</span></div>
-    <div class="sub">多资产 ETF 研究池（2 条主攻腿 + 11 条分散腿）+ 四层组合框架 · 浏览器直连新浪实时计算（Go WebAssembly）</div>
-    <a href="https://github.com/2118505078xyh1/quantgo-app" target="_blank" rel="noopener">源码仓库</a>
+    <div class="brand">QuantGo <span>ETF 看板</span></div>
+    <div class="sub">13 只策略池 · 最多持有 5 只</div>
+    <a href="https://github.com/2118505078xyh1/quantgo-app" target="_blank" rel="noopener">源码</a>
     <button id="btn-refresh" type="button">刷新行情</button>
   </div>
   <div class="srow">
     <span id="snap-time">正在读取行情…</span>
     <span class="badge live" id="live-badge">直连新浪 · 每 5 分钟自动更新</span>
-    <span id="sched-note">行情由浏览器直连新浪 + Go WebAssembly 实时计算；GitHub Actions 快照作为离线兜底</span>
   </div>
 </header>
 <main id="root"><div class="loading">正在直连新浪行情并用 Go WebAssembly 实时计算（首次约 5~20 秒，网络慢时更久）…</div></main>
 <footer class="foot">
-  <div>研究池（统一从 2020-01-02 起算；每只标的用网格搜索选「全样本最强且参数邻域稳健」的策略）：
-    <br>· <b>主攻腿 · 70% 风险预算</b>：<b>纳指 513100 · TREAD 15/4%/MA50</b>（+321.59% vs 持有 +243.36%，回撤 -15.43% vs -28.57%）；<b>白酒 512690 · MACD0 + 波动率闸门 5/20/5 &lt; 32%</b>（+211.81% vs +8.51%，回撤 -10.06% vs -66.44%）。
-    <br>· <b>分散腿 · 30% 风险预算</b>：黄金 518880 · TREAD 8/5%/MA50（+172.70%）；白银 161226 · TREAD 5/6%/MA50（+325.78%）；原油 501018 · 双均线 EMA15/18（+239.86%）；标普500 513500 · TREAD 12/4% 无MA（+173.87%）；富时A50 512550 · TREAD 20/3%/MA50（+42.76%）；德国 513030 · TREAD 5/10% 无MA（+78.65%）；日经 513520 · TREAD 6/8% 无MA（+138.24%）；恒生 159920 · SMA180（+29.91%）；中证A100 512910 · SMA200±5%（+63.94%）；豆粕 159985、红利低波 512890 保留长期持有。A 股暂无小麦期货 ETF，以豆粕 ETF 作农产品腿替代。
-    <br>· <b>组合层</b>：分滑块逆波动（主攻 70% / 分散 30%），信号为 1 的腿按 20 日动量取前 <b>5</b> 条并吃满风险预算，不足 5 条或全无信号时保持空仓/现金；状态层 100%/100%/70% + 25% 波动目标。2020 起 <b>+549.40%</b> vs 混合持有 +117.27%，最大回撤 <b>-16.38%</b> vs -25.71%，夏普 1.57 vs 0.53，年度胜率 7/7。
-  </div>
-  <div>口径：ETF 成本（佣金 0.025%、最低 5 元、免印花税、滑点 0.025%、冲击 0.1）、100 股/手、±10% 涨跌停、量限 10%；前复权（513100 在 2022-01-14 前 ×0.2；512690 在 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红调整；513500 在 2022-03-30 前 ×0.5；512890 在 2021-10-25 前 ×0.5；512910 三次分红按除息日收盘折算）。白酒附 60/30 分钟执行校验；其余只做日线。</div>
-  <div>行情更新：页面每次打开以及每 5 分钟，用 JSONP 直连新浪日线（13 只标的各 1970 根 + 白酒 60/30 分钟线），在浏览器里用同一套 Go 内核编译的 <b>quant.wasm</b> 实时重算全部策略与组合并渲染，不依赖 Actions 定时任务是否准点。GitHub Actions 仍会在 push/定时时生成 <code>snapshot.json</code>，直连失败（离线/脚本被拦）时自动退回快照。</div>
-  <div>APK / Windows 安装包已暂停发版（最后版本 v0.2.0 见 <a href="https://github.com/2118505078xyh1/quantgo-app/releases">Releases</a>）。本页仅供量化研究，不构成投资建议，历史回测不代表未来收益。</div>
+  <div>2020-01-02 起 · 前复权 · 含成本 · 直连新浪实时计算（离线退回快照）· 仅供研究，不构成投资建议。</div>
+  <details class="foot-details"><summary>口径与复权说明</summary>
+    <div>策略由全网格搜索按邻域稳健门槛选出；组合层最多持有 5 只（20 日动量选强），状态层 100%/100%/70%，波动目标 25%。</div>
+    <div>成本：佣金 0.025%（最低 5 元、免印花税）、滑点 0.025%、冲击 0.1、整手 100 股、±10% 涨跌停、量限 10%。复权因子来自新浪 hfq.js：513100 2022-01-14 前 ×0.2；512690 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红；513500 2022-03-30 前 ×0.5；512890 2021-10-25 前 ×0.5；512910 三次分红按除息收盘折算。A 股无小麦期货 ETF，以豆粕替代。</div>
+  </details>
 </footer>
 <script>window.QUANT_WASM_VER='__WASM_VER__';</script>
 <script src="wasm_exec.js"></script>
@@ -625,7 +622,6 @@ function renderSnapshot(data, mode, manual, cached) {
     st.textContent = '直连新浪行情 · 更新于 ' + (data.fetched_at || '—') + '（Go WebAssembly 本地实时计算）';
     badge.textContent = manual ? '已直连刷新 ' + new Date().toLocaleTimeString() : '直连新浪 · 每 5 分钟自动更新';
     badge.className = 'badge live';
-    document.getElementById('sched-note').textContent = '行情由本页直连新浪并实时计算；GitHub Actions 快照作为离线兜底';
     saveCache(data);
   } else {
     liveMode = false;
