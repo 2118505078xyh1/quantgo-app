@@ -212,6 +212,9 @@ function renderPortfolio(p) {
   if (p.vol_target > 0) s += '<span class="pill">波动目标 ' + pct(p.vol_target) + '</span>';
   s += '<span class="pill">平均两两相关 ' + num(p.correlation, 3) + '</span>';
   s += '<span class="pill gold">年度胜率 ' + p.year_wins + '/' + p.year_total + '</span>';
+  if (p.month_total > 0) {
+    s += '<span class="pill">月度胜率 ' + num(p.month_wins / p.month_total * 100, 1) + '%</span>';
+  }
   s += '</div>';
   s += '<div class="muted" style="font-size:11px">区间 ' + p.start + ' ~ ' + p.end + '（' + p.days + ' 日）· 基准 = ' + benchText + ' · 最多同时持有 ' + (p.max_holdings || '不限') + ' 只，' + ruleText + '，可空仓</div>';
   s += '<div class="tiles">';
@@ -285,6 +288,13 @@ function renderPortfolio(p) {
     });
     s += '<details><summary>年度胜率表（组合 vs 混合持有）</summary>' + tbl(['结果', '组合', '混合持有', '超额'], rows) + '</details>';
   }
+  // 月度明细（新月份在上）
+  var ms = p.monthly || [];
+  if (ms.length) {
+    var mrows = ms.slice().reverse().map(function(r) { return [r.month, pct(r.strategy), pct(r.bench), pct(r.excess)]; });
+    s += '<details><summary>月度胜率与明细（跑赢基准 ' + (p.month_wins || 0) + '/' + (p.month_total || ms.length) + '，正收益月 ' + (p.month_positive || 0) + '/' + (p.month_total || ms.length) + '）</summary>' +
+      tbl(['月份', '组合', '等权持有', '超额'], mrows) + '</details>';
+  }
   s += '</section>';
   return s;
 }
@@ -313,6 +323,7 @@ function renderAsset(a) {
   s += tile('超额', pct(m.excess), clsPct(m.excess), false);
   s += tile('最大回撤', pct(m.mdd), 'muted', false);
   s += tile('夏普', num(m.sharpe, 2), 'muted', false);
+  s += tile('月度胜率', a.month_total > 0 ? num(a.month_wins / a.month_total * 100, 1) + '%' : '-', 'muted', false);
   s += '</div>';
   s += '<details class="asset-details"><summary>展开：曲线 / 分年度 / 参数稳健性 / 分钟校验 / 最近成交</summary>';
 
@@ -333,6 +344,12 @@ function renderAsset(a) {
   if (yr.length) {
     var yrows = yr.map(function(r) { return [r.year, pct(r.strategy), pct(r.bench), pct(r.excess)]; });
     s += '<details><summary>分年度收益（策略 vs 持有）</summary>' + tbl(['年份', '策略', '持有', '超额'], yrows) + '</details>';
+  }
+  var am = a.monthly || [];
+  if (am.length) {
+    var amrows = am.slice().reverse().map(function(r) { return [r.month, pct(r.strategy), pct(r.bench), pct(r.excess)]; });
+    s += '<details><summary>月度收益明细（共 ' + am.length + ' 个月，正收益 ' + (a.month_positive || 0) + ' 个月）</summary>' +
+      tbl(['月份', '策略', '持有', '超额'], amrows) + '</details>';
   }
   var nb = a.neighbors || [];
   if (nb.length) {

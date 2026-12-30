@@ -62,6 +62,10 @@ type AssetResult struct {
 	Params        string        `json:"params"`
 	Metrics       Metrics       `json:"metrics"`
 	Yearly        []YearRow     `json:"yearly"`
+	Monthly       []MonthRow    `json:"monthly"`
+	MonthWins     int           `json:"month_wins"`
+	MonthTotal    int           `json:"month_total"`
+	MonthPositive int           `json:"month_positive"`
 	Neighbors     []NeighborRow `json:"neighbors"`
 	Minute        []MinuteRow   `json:"minute"`
 	Curve         Curve         `json:"curve"`
@@ -187,6 +191,8 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	out.Params = params
 	out.Metrics = metrics
 	out.Yearly = YearlyReturns(res)
+	out.Monthly = MonthlyReturns(res)
+	out.MonthWins, out.MonthTotal, out.MonthPositive = MonthStats(out.Monthly)
 	out.Curve = BuildCurve(res, bars, opt.Cash)
 	out.Minute = buildMinuteRows(raw, a, bars, weights, opt)
 	out.Neighbors = buildNeighbors(a, fullBars, closes, opt, si)

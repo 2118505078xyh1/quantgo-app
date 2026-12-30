@@ -2,6 +2,7 @@ package quant
 
 import (
 	"math"
+	"sort"
 )
 
 // Options 回测参数（默认与 quantgo 的 ETF 档一致）。
@@ -495,6 +496,66 @@ func YearlyReturns(res *Result) []YearRow {
 		out = append(out, YearRow{Year: y, Strategy: finite(sr), Bench: finite(br), Excess: finite(sr - br)})
 	}
 	return out
+}
+
+// MonthRow 自然月收益（策略 vs 基准）。
+type MonthRow struct {
+	Month    string  `json:"month"` // YYYY-MM
+	Strategy float64 `json:"strategy"`
+	Bench    float64 `json:"bench"`
+	Excess   float64 `json:"excess"`
+}
+
+// MonthlyReturns 按自然月汇总策略与基准收益（第一个月用前一日净值作基数，与 YearlyReturns 同口径）。
+func MonthlyReturns(res *Result) []MonthRow {
+	if res == nil || len(res.Dates) == 0 {
+		return nil
+	}
+	bases := map[string][2]float64{}
+	ends := map[string][2]float64{}
+	var months []string
+	for i, d := range res.Dates {
+		if len(d) < 7 {
+			continue
+		}
+		m := d[:7]
+		if _, ok := bases[m]; !ok {
+			months = append(months, m)
+			if i > 0 {
+				bases[m] = [2]float64{res.NAV[i-1], res.BenchNAV[i-1]}
+			} else {
+				bases[m] = [2]float64{res.NAV[i], res.BenchNAV[i]}
+			}
+		}
+		ends[m] = [2]float64{res.NAV[i], res.BenchNAV[i]}
+	}
+	sort.Strings(months)
+	out := make([]MonthRow, 0, len(months))
+	for _, m := range months {
+		base := bases[m]
+		end := ends[m]
+		if base[0] <= 0 || base[1] <= 0 {
+			continue
+		}
+		sr := end[0]/base[0] - 1
+		br := end[1]/base[1] - 1
+		out = append(out, MonthRow{Month: m, Strategy: finite(sr), Bench: finite(br), Excess: finite(sr - br)})
+	}
+	return out
+}
+
+// MonthStats 月度统计：跑赢基准月数 / 总月数 / 正收益月数。
+func MonthStats(rows []MonthRow) (wins, total, positive int) {
+	for _, r := range rows {
+		total++
+		if r.Strategy > r.Bench {
+			wins++
+		}
+		if r.Strategy > 0 {
+			positive++
+		}
+	}
+	return
 }
 
 func sortInts(xs []int) {

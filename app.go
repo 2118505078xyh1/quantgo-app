@@ -223,6 +223,9 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	if p.MaxHoldings > 0 {
 		headKids = append(headKids, pill(fmt.Sprintf("持仓 %d / %d", p.Holdings, p.MaxHoldings), cTile, cLine, cMuted))
 	}
+	if p.MonthTotal > 0 {
+		headKids = append(headKids, pill(fmt.Sprintf("月度胜率 %.1f%%", 100*float64(p.MonthWins)/float64(p.MonthTotal)), core.RGB(0x122a44), cBlue, core.RGB(0x9cc9ff)))
+	}
 	head := core.View{
 		Style:    core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter, Wrap: core.Wrap},
 		Children: headKids,

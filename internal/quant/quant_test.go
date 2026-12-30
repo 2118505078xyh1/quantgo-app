@@ -208,6 +208,9 @@ func TestBuildSnapshot(t *testing.T) {
 		if a.Metrics.Days != 200 || len(a.Yearly) == 0 || len(a.Curve.Dates) == 0 || (!noNeighbors && len(a.Neighbors) == 0) {
 			t.Errorf("%s 快照不完整：%+v", a.Code, a.Metrics)
 		}
+		if a.MonthTotal == 0 || len(a.Monthly) != a.MonthTotal {
+			t.Errorf("%s 月度统计缺失：total=%d len=%d", a.Code, a.MonthTotal, len(a.Monthly))
+		}
 		if a.TargetText != "持有" && a.TargetText != "空仓" {
 			t.Errorf("%s TargetText=%q", a.Code, a.TargetText)
 		}
@@ -217,6 +220,9 @@ func TestBuildSnapshot(t *testing.T) {
 	}
 	if len(snap.Portfolio.Legs) != len(Assets) {
 		t.Errorf("组合腿数=%d, want %d", len(snap.Portfolio.Legs), len(Assets))
+	}
+	if snap.Portfolio.MonthTotal == 0 || len(snap.Portfolio.Monthly) != snap.Portfolio.MonthTotal {
+		t.Errorf("组合月度统计缺失：total=%d len=%d", snap.Portfolio.MonthTotal, len(snap.Portfolio.Monthly))
 	}
 }
 
