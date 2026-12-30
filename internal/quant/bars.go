@@ -94,8 +94,7 @@ func (a Asset) effectiveTech() TechParams {
 //     2021-12-31 每份分红 0.35 元（除息日收盘 0.965），此前 × 0.965/(0.965+0.35)；
 //   - 513500：2022-03-30 份额 1→2（拆分），此前 × 0.5；
 //   - 512890：2021-10-25 份额 1→2（拆分），此前 × 0.5；
-//   - 512910：2023-11-06/12-04/12-20 三次分红（累计 0.1398 元），
-//     按除息日收盘 P 折算：此前 × P/(P+当次分红)（P = 1.018 / 0.912 / 0.833）。
+//   - 510300：历年分红按除息日收盘折算（2019-01-16 起共 8 次，因子约 0.9747~0.9871）。
 //
 // 「小麦」没有对应的 A 股期货 ETF：用豆粕 ETF（159985，农产品期货）作为农产品腿替代；
 // 粮食 ETF（159587 等）是粮食产业股票指数，且 2024-08 才上市，不满足 2020 起算。
@@ -143,9 +142,19 @@ var Assets = []Asset{
 		Actions: []Action{{Before: "2022-03-30", Factor: 0.5}},
 	},
 	{
-		Code: "512550", Name: "富时A50ETF嘉实", Kind: "股票型ETF · T+1", Index: "富时中国A50",
-		T1: true, Strategy: "tread",
-		Tread: &TREADParams{EntryN: 20, TrailPct: 0.03, MaN: 50},
+		Code: "510300", Name: "沪深300ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "沪深300",
+		T1: true, Strategy: "tech",
+		Tech: &TechParams{Rule: "dmi", A: 20, C: 20},
+		Actions: []Action{
+			{Before: "2019-01-16", Factor: 0.981493},
+			{Before: "2019-12-11", Factor: 0.984351},
+			{Before: "2021-01-18", Factor: 0.987108},
+			{Before: "2022-01-19", Factor: 0.984552},
+			{Before: "2023-01-16", Factor: 0.984787},
+			{Before: "2024-01-18", Factor: 0.979323},
+			{Before: "2025-06-18", Factor: 0.977956},
+			{Before: "2026-01-19", Factor: 0.974697},
+		},
 	},
 	{
 		Code: "513030", Name: "德国ETF华安", Kind: "跨境ETF · T+0", Index: "德国DAX",
@@ -163,16 +172,6 @@ var Assets = []Asset{
 		MA: &MAParams{N: 180, Hyst: 0},
 	},
 	{
-		Code: "512910", Name: "A100ETF广发", Kind: "股票型ETF · T+1", Index: "中证A100",
-		T1: true, Strategy: "ma",
-		MA: &MAParams{N: 200, Hyst: 0.05},
-		Actions: []Action{
-			{Before: "2023-11-06", Factor: 1.018 / (1.018 + 0.0492)},
-			{Before: "2023-12-04", Factor: 0.912 / (0.912 + 0.0478)},
-			{Before: "2023-12-20", Factor: 0.833 / (0.833 + 0.0428)},
-		},
-	},
-	{
 		Code: "512890", Name: "红利低波ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "中证红利低波动",
 		T1: true, Strategy: "tech",
 		Tech:    &TechParams{Rule: "rsi", A: 21, C: 35, D: 65},
@@ -184,9 +183,9 @@ var Assets = []Asset{
 var Symbols = map[string]string{
 	"513100": "sh513100", "512690": "sh512690",
 	"518880": "sh518880", "161226": "sz161226", "501018": "sh501018",
-	"159985": "sz159985", "513500": "sh513500", "512550": "sh512550",
+	"159985": "sz159985", "513500": "sh513500", "510300": "sh510300",
 	"513030": "sh513030", "513520": "sh513520", "159920": "sz159920",
-	"512910": "sh512910", "512890": "sh512890",
+	"512890": "sh512890",
 }
 
 // Bar 一根 K 线。Date 日线为 YYYY-MM-DD，分钟线为 YYYY-MM-DD HH:MM:SS。
