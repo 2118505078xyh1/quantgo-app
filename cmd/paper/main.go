@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -24,11 +25,12 @@ import (
 )
 
 type TradeLog struct {
-	Code   string  `json:"code"`
-	Side   string  `json:"side"`
-	Price  float64 `json:"price"`
-	Shares int     `json:"shares"`
-	Fee    float64 `json:"fee,omitempty"`
+	Code    string  `json:"code"`
+	Side    string  `json:"side"`
+	Price   float64 `json:"price"`
+	Shares  int     `json:"shares"`
+	Fee     float64 `json:"fee,omitempty"`
+	Premium float64 `json:"premium,omitempty"`
 }
 
 type DayRecord struct {
@@ -133,7 +135,15 @@ const (
 	volLimitPct = 0.10
 )
 
-func executeTargets(l *Ledger, m *market, date string) []TradeLog {
+func premiumFilterCode(code string) bool {
+	switch code {
+	case "513100", "513500", "513030", "513520", "159920", "161226", "501018":
+		return true
+	}
+	return false
+}
+
+func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.PriceQuote, maxPremium float64) []TradeLog {
 	// 开盘总权益
 	equityOpen := l.Cash
 	for code, sh := range l.Positions {
@@ -208,6 +218,12 @@ func executeTargets(l *Ledger, m *market, date string) []TradeLog {
 		}
 		if o.prevCl > 0 && o.open >= o.prevCl*(1+limitPct)-1e-9 {
 			continue // 涨停买不到
+		}
+		if maxPremium > 0 && premiumFilterCode(o.code) {
+			if q, ok := quotes[o.code]; ok && q.HasIOPV && q.Premium > maxPremium {
+				logs = append(logs, TradeLog{Code: o.code, Side: "skip-premium", Price: o.open, Premium: q.Premium})
+				continue
+			}
 		}
 		sh := o.target - cur
 		if o.prevVol > 0 {
@@ -293,6 +309,7 @@ func main() {
 	cash := flag.Float64("cash", 100000, "初始模拟资金（仅在新建或 -reset 时生效）")
 	ledgerPath := flag.String("ledger", "paper/ledger.json", "模拟盘账本 JSON 路径")
 	reset := flag.Bool("reset", false, "清空账本、用最新收盘重新初始化")
+	maxPremium := flag.Float64("max-premium", 0.03, "QDII/LOF 买入溢价率上限（0.03=3%，0 关闭）")
 	flag.Parse()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -303,6 +320,12 @@ func main() {
 		os.Exit(1)
 	}
 	m := buildMarket(raw)
+	quotes := map[string]quant.PriceQuote{}
+	if qs, qerr := quant.FetchTencentQuotes(ctx, &http.Client{Timeout: 20 * time.Second}); qerr == nil {
+		for _, q := range qs {
+			quotes[q.Code] = q
+		}
+	}
 	if len(m.dates) == 0 {
 		fmt.Fprintln(os.Stderr, "无共同交易日")
 		os.Exit(1)
@@ -338,7 +361,7 @@ func main() {
 		}
 	}
 	for _, d := range processDates {
-		trades := executeTargets(l, m, d)
+		trades := executeTargets(l, m, d, quotes, *maxPremium)
 		eq := markToClose(l, m, d)
 		if eq > l.PeakEquity {
 			l.PeakEquity = eq
@@ -356,17 +379,17 @@ func main() {
 		l.PendingTargets = tw
 		l.History = append(l.History, DayRecord{Date: d, Equity: eq, Cash: l.Cash, Drawdown: dd, Targets: tw, Trades: trades})
 		if len(trades) > 0 {
-			fmt.Printf("%s 成交 %d 笔，收盘总资产 %.2f（回撤 %.2f%%）\n", d, len(trades), eq, dd*100)
+			fmt.Printf("%s 成交/提示 %d 条，收盘总资产 %.2f（回撤 %.2f%%）\n", d, len(trades), eq, dd*100)
 		}
 	}
 	if err := saveLedger(*ledgerPath, l); err != nil {
 		fmt.Fprintln(os.Stderr, "保存账本失败：", err)
 		os.Exit(1)
 	}
-	printStatus(l, m)
+	printStatus(l, m, quotes, *maxPremium)
 }
 
-func printStatus(l *Ledger, m *market) {
+func printStatus(l *Ledger, m *market, quotes map[string]quant.PriceQuote, maxPremium float64) {
 	eq := l.History[len(l.History)-1].Equity
 	dd := 0.0
 	if l.PeakEquity > 0 {
@@ -389,7 +412,11 @@ func printStatus(l *Ledger, m *market) {
 				px = b.Close
 			}
 			val := float64(sh) * px
-			fmt.Printf("  %s %6d 股 × %.3f = %.2f（占比 %.1f%%）\n", c, sh, px, val, val/eq*100)
+			extra := ""
+			if q, ok := quotes[c]; ok && q.HasIOPV {
+				extra = fmt.Sprintf(" 溢价 %+.1f%%", q.Premium*100)
+			}
+			fmt.Printf("  %s %6d 股 × %.3f = %.2f（占比 %.1f%%）%s\n", c, sh, px, val, val/eq*100, extra)
 		}
 	} else {
 		fmt.Println("持仓：空仓（全部现金）")
@@ -412,6 +439,27 @@ func printStatus(l *Ledger, m *market) {
 		fmt.Println("⚠ 风控提示：当前回撤超过 15%，建议暂停开新仓并复盘。")
 	} else if dd <= -0.10 {
 		fmt.Println("⚠ 风控提示：当前回撤超过 10%，注意降仓/复核。")
+	}
+	if len(quotes) > 0 {
+		fmt.Printf("腾讯 IOPV 溢价（QDII/LOF，买入超过 %.1f%% 会跳过）：\n", maxPremium*100)
+		codes := make([]string, 0, len(quotes))
+		for c := range quotes {
+			if premiumFilterCode(c) {
+				codes = append(codes, c)
+			}
+		}
+		sort.Strings(codes)
+		for _, c := range codes {
+			q := quotes[c]
+			if q.HasIOPV {
+				fmt.Printf("  %s %.3f / IOPV %.3f = %+.2f%%\n", c, q.Price, q.IOPV, q.Premium*100)
+			}
+		}
+	}
+	for _, r := range l.History[len(l.History)-1].Trades {
+		if r.Side == "skip-premium" {
+			fmt.Printf("  跳过买入 %s：溢价 %.2f%% 超过上限 %.1f%%\n", r.Code, r.Premium*100, maxPremium*100)
+		}
 	}
 	fmt.Println("说明：纸面模拟成交，不连接券商；实际开盘价、滑点与成交可能与模拟不同。")
 }

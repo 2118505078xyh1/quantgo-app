@@ -69,3 +69,38 @@ func BuildPortfolioResult(raw RawData) PortfolioResult {
 	}
 	return *res
 }
+
+// buildPaperTrack 计算 2027-01-01 起的纸面表现；数据未到 2027 时返回 pending。
+func buildPaperTrack(raw RawData) PaperTrack {
+	out := PaperTrack{Start: PaperStart, Status: "pending"}
+	minLast := ""
+	for _, a := range Assets {
+		bars := raw.Daily[a.Code]
+		if len(bars) == 0 {
+			out.Message = "2027-01-01 起自动记录纸面表现（等待数据）"
+			return out
+		}
+		last := bars[len(bars)-1].Date
+		if minLast == "" || last < minLast {
+			minLast = last
+		}
+	}
+	if minLast < PaperStart {
+		out.Message = "2027-01-01 起自动记录纸面表现（等待数据）"
+		return out
+	}
+	cfg := DefaultPortfolioConfig()
+	cfg.Start = PaperStart
+	res, err := BuildPortfolioWith(raw, cfg)
+	if err != nil || res.Days < 2 {
+		out.Message = "2027-01-01 起自动记录纸面表现（数据不足）"
+		return out
+	}
+	out.Status = "active"
+	out.StartDate, out.EndDate, out.Days = res.Start, res.End, res.Days
+	out.Metrics = res.Metrics
+	out.Monthly = res.Monthly
+	out.MonthWins, out.MonthTotal, out.MonthPositive = res.MonthWins, res.MonthTotal, res.MonthPositive
+	out.Curve = res.Curve
+	return out
+}

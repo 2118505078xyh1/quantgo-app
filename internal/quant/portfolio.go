@@ -334,8 +334,8 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 			return nil, nil, fmt.Errorf("%s: 收盘价长度 %d 与日线 %d 不一致", l.Code, len(l.Closes), len(l.Bars))
 		}
 		si := indexFromDate(l.Bars, start)
-		if si >= len(l.Bars)-2 {
-			si = 0
+		if si >= len(l.Bars)-1 {
+			return nil, nil, fmt.Errorf("%s: 起始日 %s 之后数据不足", l.Code, start)
 		}
 		p := &pfLegData{
 			code: l.Code, name: l.Name,

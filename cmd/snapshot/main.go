@@ -32,6 +32,22 @@ func main() {
 		os.Exit(1)
 	}
 	snap := quant.BuildSnapshot(raw)
+	quant.EnrichMarketData(ctx, &snap, raw)
+	badChecks := 0
+	for _, c := range snap.SourceChecks {
+		if !c.OK {
+			badChecks++
+			fmt.Fprintf(os.Stderr, "数据源校验异常 %s: %+v\n", c.Code, c)
+		}
+	}
+	if len(snap.SourceChecks) > 0 {
+		fmt.Printf("双源校验：%d/%d 通过（新浪日线 vs 腾讯前复权日线）\n", len(snap.SourceChecks)-badChecks, len(snap.SourceChecks))
+	}
+	for _, q := range snap.Quotes {
+		if q.HasIOPV && q.Premium > 0.03 {
+			fmt.Printf("溢价提示 %s: 价格 %.3f / IOPV %.3f = %+.1f%%\n", q.Code, q.Price, q.IOPV, q.Premium*100)
+		}
+	}
 	data, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "JSON 编码失败：", err)

@@ -275,7 +275,15 @@ function renderPortfolio(p) {
   (p.legs || []).forEach(function(l, i) {
     var w = lw[i] || 0;
     invested += w;
-    if (w > 0) s += '<div class="pfleg"><b>' + (l.code || '') + ' ' + (l.name || '') + '</b><span>' + pct(w) + '</span></div>';
+    if (w > 0) {
+      var q = currentQuotes[l.code];
+      var qtxt = '';
+      if (q && (q.hasIOPV || q.has_iopv) && isNum(q.premium)) {
+        var high = q.premium > 0.03;
+        qtxt = ' <span class="' + (high ? 'gold' : 'muted') + '" style="font-size:11px">' + (high ? '高溢价 ' : '溢价 ') + (q.premium >= 0 ? '+' : '') + (q.premium * 100).toFixed(1) + '%</span>';
+      }
+      s += '<div class="pfleg"><b>' + (l.code || '') + ' ' + (l.name || '') + '</b><span>' + qtxt + ' ' + pct(w) + '</span></div>';
+    }
   });
   var cash = Math.max(0, 1 - invested);
   s += '<div class="pfleg" style="border-top:1px solid #1b2740;margin-top:4px;padding-top:4px"><b>现金</b><span>' + pct(cash) + '</span></div>';
@@ -310,6 +318,35 @@ function renderPortfolio(p) {
   return s;
 }
 
+function renderPaper(pp) {
+  if (!pp) return '';
+  if (pp.status !== 'active') {
+    return '<section class="card pf" id="card-paper"><div class="pfhead"><div class="pfname">2027 纸面表现</div><span class="pill">自动记录</span></div><div class="muted" style="font-size:12px">' + (pp.message || '2027-01-01 起自动记录纸面表现（等待数据）') + '</div></section>';
+  }
+  var m = pp.metrics || {};
+  var s = '<section class="card pf" id="card-paper"><div class="pfhead"><div class="pfname">2027 纸面表现</div><span class="pill gold">自动记录 · 固定策略</span>';
+  if (pp.month_total > 0) s += '<span class="pill">月度胜率 ' + num(pp.month_wins / pp.month_total * 100, 1) + '%</span>';
+  s += '</div>';
+  s += '<div class="muted" style="font-size:11px">区间 ' + (pp.start_date || '') + ' ~ ' + (pp.end_date || '') + '（' + (pp.days || 0) + ' 日）· 每个交易日按最新行情自动重算，无需手动记账</div>';
+  s += '<div class="tiles">';
+  s += tile('策略年化', pct(m.cagr), clsPct(m.cagr), false);
+  s += tile('基准年化', pct(m.bench_cagr), clsPct(m.bench_cagr), false);
+  s += tile('年化超额', pct(m.cagr - m.bench_cagr), clsPct(m.cagr - m.bench_cagr), false);
+  s += tile('最大回撤', pct(m.mdd) + ' / ' + pct(m.bench_mdd), 'muted', true);
+  s += tile('夏普', num(m.sharpe, 2) + ' / ' + num(m.bench_sharpe, 2), 'muted', false);
+  s += '</div>';
+  if (pp.curve && pp.curve.dates && pp.curve.dates.length) {
+    s += '<div class="ct">纸面净值 vs 基准（起点=1，含成本）</div><canvas class="lazy-canvas" id="cv-paper" style="height:180px"></canvas>';
+  }
+  var ms = pp.monthly || [];
+  if (ms.length) {
+    var mrows = ms.slice().reverse().map(function(r) { return [r.month, pct(r.strategy), pct(r.bench), pct(r.excess)]; });
+    s += '<details><summary>纸面月度明细</summary>' + tbl(['月份', '纸面', '基准', '超额'], mrows) + '</details>';
+  }
+  s += '</section>';
+  return s;
+}
+
 function renderAsset(a) {
   if (a.error) {
     return '<section class="card" id="card-' + a.code + '"><div class="ahead"><div class="aname">' + a.name + ' <span class="acode">' + a.code + '</span></div></div><div class="err">研究数据错误：' + a.error + '</div></section>';
@@ -324,6 +361,11 @@ function renderAsset(a) {
   s += '<div class="aname">' + a.name + ' <span class="acode">' + a.code + '</span></div>';
   s += '<span class="pill">' + a.kind + '</span>';
   s += '<span class="' + onCls + '">当前：' + a.target_text + '</span>';
+  var aq = currentQuotes[a.code];
+  if (aq && (aq.hasIOPV || aq.has_iopv) && isNum(aq.premium)) {
+    var ah = aq.premium > 0.03;
+    s += '<span class="pill ' + (ah ? 'gold' : '') + '">' + (ah ? '高溢价 ' : 'IOPV溢价 ') + (aq.premium >= 0 ? '+' : '') + (aq.premium * 100).toFixed(1) + '%</span>';
+  }
   s += '<div class="price">' + num(a.close, 3) + '<span class="chg ' + clsPct(a.change_pct) + '">' + pct(a.change_pct) + '</span></div>';
   s += '</div>';
   s += '<div class="muted" style="font-size:11px">最新 ' + a.date + ' · 跟踪 ' + a.index + ' · 数据 ' + m.start + ' ~ ' + m.end + '（' + m.days + ' 日）</div>';
@@ -459,8 +501,16 @@ function drawAll(data) {
       {name: '混合持有', color: '#5aa7ff', data: pc.bench}
     ], {dates: pc.dates, height: 200});
   }
+  if (data.paper && data.paper.status === 'active' && data.paper.curve && data.paper.curve.dates && data.paper.curve.dates.length) {
+    var qc = data.paper.curve;
+    scheduleChart('cv-paper', [
+      {name: '纸面', color: '#f0b85c', data: qc.strategy},
+      {name: '基准', color: '#5aa7ff', data: qc.bench}
+    ], {dates: qc.dates, height: 180});
+  }
 }
 
+var currentQuotes = {};
 var LIVE_ASSETS = [
   ['513100', 'sh513100'], ['512690', 'sh512690'], ['518880', 'sh518880'], ['161226', 'sz161226'],
   ['501018', 'sh501018'], ['159985', 'sz159985'], ['513500', 'sh513500'], ['512550', 'sh512550'],
@@ -584,11 +634,50 @@ function fetchLiveRaw() {
   });
 }
 
+function fetchTencentQuotes() {
+  return new Promise(function(resolve, reject) {
+    var syms = LIVE_ASSETS.map(function(p) { return p[1]; });
+    var s = document.createElement('script');
+    s.charset = 'gbk';
+    s.src = 'https://qt.gtimg.cn/q=' + syms.join(',');
+    s.async = true;
+    var timer = setTimeout(function() { cleanup(); reject(new Error('腾讯行情超时')); }, 8000);
+    function cleanup() { clearTimeout(timer); if (s.parentNode) s.parentNode.removeChild(s); }
+    s.onload = function() {
+      var out = {};
+      LIVE_ASSETS.forEach(function(p) {
+        var sym = p[1], code = p[0];
+        var raw = window['v_' + sym];
+        if (typeof raw !== 'string' || !raw) return;
+        var f = raw.split('~');
+        if (f.length < 4) return;
+        var price = parseFloat(f[3]);
+        var iopv = 0;
+        if (f.length > 78 && f[78]) iopv = parseFloat(f[78]);
+        if (!(iopv > 0) && f.length > 81 && f[81]) iopv = parseFloat(f[81]);
+        if (price > 0) {
+          out[code] = { code: code, price: price, iopv: iopv > 0 ? iopv : 0, premium: iopv > 0 ? price / iopv - 1 : NaN, hasIOPV: iopv > 0, time: f[30] || '' };
+        }
+        try { delete window['v_' + sym]; } catch (e) { window['v_' + sym] = undefined; }
+      });
+      cleanup();
+      resolve(out);
+    };
+    s.onerror = function() { cleanup(); reject(new Error('腾讯行情加载失败')); };
+    document.head.appendChild(s);
+  });
+}
+
 function buildLiveSnapshot() {
-  return Promise.all([ensureWasm(), fetchLiveRaw()]).then(function(v) {
+  return Promise.all([
+    ensureWasm(),
+    fetchLiveRaw(),
+    fetchTencentQuotes().catch(function() { return {}; })
+  ]).then(function(v) {
     var out = window.quantBuildSnapshot(JSON.stringify(v[1]));
     var snap = JSON.parse(out);
     if (!snap || snap.error) throw new Error((snap && snap.error) || '实时计算失败');
+    snap._quotes = v[2] || {};
     return snap;
   });
 }
@@ -636,6 +725,12 @@ function renderSnapshot(data, mode, manual, cached) {
     return;
   }
   lastSig = sig;
+  currentQuotes = {};
+  if (data._quotes) {
+    currentQuotes = data._quotes;
+  } else if (data.quotes && data.quotes.length) {
+    data.quotes.forEach(function(q) { currentQuotes[q.code] = q; });
+  }
   // 保留展开的 details 与滚动位置
   var openKeys = [];
   if (hasCards) {
@@ -645,7 +740,7 @@ function renderSnapshot(data, mode, manual, cached) {
   var assetsHtml = detailUnlocked
     ? (data.assets || []).map(renderAsset).join('')
     : '<section class="card pf"><div class="locked-box">🔒 各标的详情输入密码后查看</div></section>';
-  document.getElementById('root').innerHTML = renderPortfolio(data.portfolio) + assetsHtml;
+  document.getElementById('root').innerHTML = renderPortfolio(data.portfolio) + renderPaper(data.paper) + assetsHtml;
   var ds = document.querySelectorAll('#root details');
   openKeys.forEach(function(i) { if (ds[i]) ds[i].open = true; });
   window.scrollTo(0, scrollY);

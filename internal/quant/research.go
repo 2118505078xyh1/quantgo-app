@@ -73,11 +73,33 @@ type AssetResult struct {
 	Error         string        `json:"error,omitempty"`
 }
 
+// PaperStart 网页自动记录纸面表现的起点（2027 年上半年观察期）。
+const PaperStart = "2027-01-01"
+
+// PaperTrack 2027 起从固定起点自动记录的纸面表现（策略与参数保持不变，不重新选型）。
+type PaperTrack struct {
+	Start         string     `json:"start"`
+	Status        string     `json:"status"` // pending / active
+	StartDate     string     `json:"start_date,omitempty"`
+	EndDate       string     `json:"end_date,omitempty"`
+	Days          int        `json:"days,omitempty"`
+	Metrics       Metrics    `json:"metrics,omitempty"`
+	Monthly       []MonthRow `json:"monthly,omitempty"`
+	MonthWins     int        `json:"month_wins,omitempty"`
+	MonthTotal    int        `json:"month_total,omitempty"`
+	MonthPositive int        `json:"month_positive,omitempty"`
+	Curve         Curve      `json:"curve,omitempty"`
+	Message       string     `json:"message,omitempty"`
+}
+
 // Snapshot 一次完整研究快照（可 JSON 缓存到设备存储）。
 type Snapshot struct {
-	FetchedAt string          `json:"fetched_at"`
-	Assets    []AssetResult   `json:"assets"`
-	Portfolio PortfolioResult `json:"portfolio"`
+	FetchedAt    string          `json:"fetched_at"`
+	Assets       []AssetResult   `json:"assets"`
+	Portfolio    PortfolioResult `json:"portfolio"`
+	Paper        PaperTrack      `json:"paper"`
+	Quotes       []PriceQuote    `json:"quotes,omitempty"`
+	SourceChecks []SourceCheck   `json:"source_checks,omitempty"`
 }
 
 // BuildSnapshot 从原始行情构建研究池全部 ETF 的研究快照。
@@ -87,6 +109,7 @@ func BuildSnapshot(raw RawData) Snapshot {
 		snap.Assets = append(snap.Assets, buildAsset(raw, a))
 	}
 	snap.Portfolio = BuildPortfolioResult(raw)
+	snap.Paper = buildPaperTrack(raw)
 	return snap
 }
 
