@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuantGo · 多资产 ETF 量化看板</title>
 <meta name="description" content="多资产 ETF 量化研究看板：纳指、白酒、黄金、白银、原油、豆粕、标普、富时A50、德国、日经、恒生、中证A100、红利低波，各自策略 vs 持有 + 四层组合框架。">
+<meta name="theme-color" content="#0b1020">
+<meta property="og:title" content="QuantGo · 多资产 ETF 量化看板">
+<meta property="og:description" content="13 只 ETF 各自最强策略 + 最多同时持有 5 只的组合框架，浏览器直连新浪实时计算。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M6 23l6-7 5 3 9-12 3 3-11 15-6-3-5 6z' fill='%23f0b85c'/%3E%3C/svg%3E">
 <style>
 :root{--bg:#0b1020;--card:#121a2e;--line:#1f2b46;--tile:#0e1628;--text:#e6edf7;--muted:#8b9bb5;--gold:#f0b85c;--blue:#5aa7ff;--red:#ef5353;--green:#23b26b}
 *{box-sizing:border-box}
@@ -20,7 +24,7 @@ a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
 .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid #2f4370}
 .badge.live{background:#332713;border-color:var(--gold);color:var(--gold)}
 .badge.err{background:#3a1f22;border-color:var(--red);color:#ff8a8a}
-main{padding:12px 14px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;max-width:1480px;margin:0 auto}
+main{padding:12px 14px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;max-width:1480px;margin:0 auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
 .ahead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:6px}
 .aname{font-size:17px;font-weight:700}.acode{color:var(--muted);font-size:12px}
@@ -41,6 +45,12 @@ main{padding:12px 14px 20px;display:grid;grid-template-columns:repeat(auto-fit,m
 canvas{width:100%;display:block;background:var(--tile);border-radius:8px}
 details{margin-top:8px;border-top:1px solid #1b2740;padding-top:6px}
 summary{cursor:pointer;color:#9fb3d6;font-size:12px;user-select:none}
+.asset-details{margin-top:8px;border-top:1px solid #1b2740;padding-top:6px}
+.asset-details>summary{color:var(--gold);font-size:12px;font-weight:600}
+.asset-details[open]>summary{margin-bottom:6px}
+.compact{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin:6px 0 0}
+.pf-details{margin-top:8px;border-top:1px solid #1b2740;padding-top:6px}
+.pf-details>summary{color:var(--gold);font-size:12px;font-weight:600}
 table{width:100%;border-collapse:collapse;margin-top:6px;font-size:11px}
 th,td{padding:3px 4px;border-bottom:1px solid #1a253c;text-align:right;white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
@@ -89,6 +99,7 @@ th{color:var(--muted);font-weight:600}
   <div>行情更新：页面每次打开以及每 5 分钟，用 JSONP 直连新浪日线（13 只标的各 1970 根 + 白酒 60/30 分钟线），在浏览器里用同一套 Go 内核编译的 <b>quant.wasm</b> 实时重算全部策略与组合并渲染，不依赖 Actions 定时任务是否准点。GitHub Actions 仍会在 push/定时时生成 <code>snapshot.json</code>，直连失败（离线/脚本被拦）时自动退回快照。</div>
   <div>APK / Windows 安装包已暂停发版（最后版本 v0.2.0 见 <a href="https://github.com/2118505078xyh1/quantgo-app/releases">Releases</a>）。本页仅供量化研究，不构成投资建议，历史回测不代表未来收益。</div>
 </footer>
+<script>window.QUANT_WASM_VER='__WASM_VER__';</script>
 <script src="wasm_exec.js"></script>
 <script>
 var firstError = null;
@@ -99,12 +110,18 @@ function num(v, d) { return isNum(v) ? v.toFixed(d === undefined ? 2 : d) : '-';
 function clsPct(v) { if (!isNum(v)) return 'muted'; return v >= 0 ? 'up' : 'dn'; }
 function sgn(v) { return (v >= 0 ? '+' : '') + v; }
 
-function drawChart(id, lines, opts) {
+function drawChartNow(id, lines, opts) {
   var cv = document.getElementById(id);
   if (!cv) return;
-  var W = 680, H = opts.height || 190;
-  cv.width = W; cv.height = H;
+  var W = cv.clientWidth || 680;
+  var H = opts.height || cv.clientHeight || 190;
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * dpr);
+  cv.height = Math.round(H * dpr);
+  cv.style.width = '100%';
+  cv.style.height = H + 'px';
   var ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
   var L = 54, R = 10, T = 16, B = 24;
   var n = lines[0].data.length;
@@ -206,8 +223,8 @@ function renderPortfolio(p) {
   s += tile('OOS（2024-2026）', pct(p.oos && p.oos.total) + ' / ' + pct(p.oos && p.oos.bench_total), clsPct(p.oos && p.oos.excess), true);
   s += tile('3 倍成本（压力）', pct(p.stress && p.stress.total) + ' / ' + pct(p.stress && p.stress.bench_total), clsPct(p.stress && p.stress.excess), true);
   s += '</div>';
-  // 资产腿表（全宽）
-  s += '<div class="pfcol" style="margin-bottom:8px"><h4>Layer 0/2 · 资产腿与策略（主攻 core 70% · 分散 satellite 30%；最多同时持有 5 只）</h4>';
+  // 资产腿表（全宽，默认折叠）
+  s += '<details class="pf-details"><summary>Layer 0/2 · 全部 13 条腿与策略（当前持仓 ' + (p.holdings || 0) + ' 只）</summary>';
   var legRows = (p.legs || []).map(function(l) {
     var sc = l.state === 'attack' ? 'st-attack' : (l.state === 'defense' ? 'st-defense' : 'st-neutral');
     var sl = l.sleeve === 'core' ? '主攻' : '分散';
@@ -215,7 +232,7 @@ function renderPortfolio(p) {
       sl, pct(l.weight), pct(l.signal), pct(l.vol),
       '<span class="' + clsPct(l.total - l.bench_total) + '">' + pct(l.total) + ' vs ' + pct(l.bench_total) + '</span>'];
   });
-  s += tbl(['腿', '分组', '资金权重', '信号', '波动', '单腿策略 vs 持有'], legRows) + '</div>';
+  s += tbl(['腿', '分组', '资金权重', '信号', '波动', '单腿策略 vs 持有'], legRows) + '</details>';
   s += '<div class="pfcols">';
   // 中：状态历史
   s += '<div class="pfcol"><h4>Layer 1 · 状态灯历史 <span class="muted">最近 30 日</span></h4>';
@@ -238,14 +255,16 @@ function renderPortfolio(p) {
   }
   (p.legs || []).forEach(function(l, i) {
     var w = lw[i] || 0;
-    s += '<div class="pfleg"><b>' + (l.code || '') + '</b><span class="' + (w > 0 ? '' : 'muted') + '">' + (w > 0 ? pct(w) : '空仓') + '</span></div>';
+    if (w > 0) s += '<div class="pfleg"><b>' + (l.code || '') + ' ' + (l.name || '') + '</b><span>' + pct(w) + '</span></div>';
   });
+  var empty = lw.filter(function(w) { return !(w > 0); }).length;
+  if (empty > 0) s += '<div class="pfleg muted">其余 ' + empty + ' 只空仓</div>';
   s += '<div class="muted" style="font-size:11px;margin-top:6px">信号为 1 的腿按 20 日动量取前 5 条；命中腿吃满风险预算（主攻 70% / 分散 30%），没有信号则空仓</div>';
   s += '</div>';
   s += '</div>';
   // 曲线
   if (p.curve && p.curve.dates && p.curve.dates.length) {
-    s += '<div class="ct">组合净值 vs 混合持有（起点=1，含成本）</div><canvas id="cv-pf"></canvas>';
+    s += '<div class="ct">组合净值 vs 混合持有（起点=1，含成本）</div><canvas class="lazy-canvas" id="cv-pf" style="height:200px"></canvas>';
   }
   // 年度胜率表
   var ys = p.yearly || [];
@@ -255,7 +274,7 @@ function renderPortfolio(p) {
       return ['<span class="' + (w ? 'win' : 'lose') + '">' + (w ? '赢' : '输') + '</span>',
         pct(y.strategy), pct(y.bench), pct(y.excess)];
     });
-    s += '<details open><summary>年度胜率表（组合 vs 混合持有）</summary>' + tbl(['结果', '组合', '混合持有', '超额'], rows) + '</details>';
+    s += '<details><summary>年度胜率表（组合 vs 混合持有）</summary>' + tbl(['结果', '组合', '混合持有', '超额'], rows) + '</details>';
   }
   s += '</section>';
   return s;
@@ -263,7 +282,7 @@ function renderPortfolio(p) {
 
 function renderAsset(a) {
   if (a.error) {
-    return '<section class="card"><div class="ahead"><div class="aname">' + a.name + ' <span class="acode">' + a.code + '</span></div></div><div class="err">研究数据错误：' + a.error + '</div></section>';
+    return '<section class="card" id="card-' + a.code + '"><div class="ahead"><div class="aname">' + a.name + ' <span class="acode">' + a.code + '</span></div></div><div class="err">研究数据错误：' + a.error + '</div></section>';
   }
   var m = a.metrics;
   var onCls = a.target >= 0.5 ? 'pill on' : 'pill off';
@@ -274,12 +293,20 @@ function renderAsset(a) {
   s += '<div class="ahead">';
   s += '<div class="aname">' + a.name + ' <span class="acode">' + a.code + '</span></div>';
   s += '<span class="pill">' + a.kind + '</span>';
-  s += '<span class="pill">跟踪 ' + a.index + '</span>';
   s += '<span class="' + onCls + '">当前：' + a.target_text + '</span>';
   s += '<span class="' + betterCls + '">' + betterText + '</span>';
   s += '<div class="price">' + num(a.close, 3) + '<span class="chg ' + clsPct(a.change_pct) + '">' + pct(a.change_pct) + '</span></div>';
   s += '</div>';
-  s += '<div class="muted" style="font-size:11px">最新 ' + a.date + ' · 策略 ' + shortName + '（' + a.params + '） · 数据 ' + m.start + ' ~ ' + m.end + '（' + m.days + ' 日）</div>';
+  s += '<div class="muted" style="font-size:11px">最新 ' + a.date + ' · 跟踪 ' + a.index + ' · 策略 ' + shortName + '（' + a.params + '） · 数据 ' + m.start + ' ~ ' + m.end + '（' + m.days + ' 日）</div>';
+  s += '<div class="compact">';
+  s += tile('策略总收益', pct(m.total), clsPct(m.total), false);
+  s += tile('持有', pct(m.bench_total), clsPct(m.bench_total), false);
+  s += tile('超额', pct(m.excess), clsPct(m.excess), false);
+  s += tile('最大回撤', pct(m.mdd), 'muted', false);
+  s += tile('夏普', num(m.sharpe, 2), 'muted', false);
+  s += '</div>';
+  s += '<details class="asset-details"><summary>展开：曲线 / 分年度 / 参数稳健性 / 分钟校验 / 最近成交</summary>';
+
   s += '<div class="tiles">';
   s += tile('策略总收益', pct(m.total), clsPct(m.total), false);
   s += tile('持有总收益', pct(m.bench_total), clsPct(m.bench_total), false);
@@ -290,13 +317,13 @@ function renderAsset(a) {
   s += tile('Alpha / Beta', pct(m.alpha) + ' / ' + num(m.beta, 2), 'muted', true);
   s += tile('成交笔数（卖出）', m.trades + '（' + m.sells + '）', 'muted', false);
   s += '</div>';
-  s += '<div class="ct">策略净值 vs 持有（起点=1，含成本）</div><canvas id="cv-eq-' + a.code + '"></canvas>';
-  s += '<div class="ct">价格（复权，起点=1）与最近成交（红=买 绿=卖）</div><canvas id="cv-pr-' + a.code + '"></canvas>';
+  s += '<div class="ct">策略净值 vs 持有（起点=1，含成本）</div><canvas class="lazy-canvas" id="cv-eq-' + a.code + '" style="height:185px"></canvas>';
+  s += '<div class="ct">价格（复权，起点=1）与最近成交（红=买 绿=卖）</div><canvas class="lazy-canvas" id="cv-pr-' + a.code + '" style="height:170px"></canvas>';
 
   var yr = a.yearly || [];
   if (yr.length) {
     var yrows = yr.map(function(r) { return [r.year, pct(r.strategy), pct(r.bench), pct(r.excess)]; });
-    s += '<details open><summary>分年度收益（策略 vs 持有）</summary>' + tbl(['年份', '策略', '持有', '超额'], yrows) + '</details>';
+    s += '<details><summary>分年度收益（策略 vs 持有）</summary>' + tbl(['年份', '策略', '持有', '超额'], yrows) + '</details>';
   }
   var nb = a.neighbors || [];
   if (nb.length) {
@@ -328,15 +355,49 @@ function renderAsset(a) {
     });
     s += '<details><summary>最近成交</summary>' + tbl(['日期', '方向', '价格', '股数', '已实现盈亏'], trows) + '</details>';
   }
+  s += '</details>';
   s += '</section>';
   return s;
 }
 
+var chartJobs = {};
+var chartObserver = null;
+
+function scheduleChart(id, lines, opts) {
+  chartJobs[id] = { lines: lines, opts: opts };
+  var cv = document.getElementById(id);
+  if (!cv) return;
+  if (!('IntersectionObserver' in window)) { drawChartNow(id, lines, opts); return; }
+  if (!chartObserver) {
+    chartObserver = new IntersectionObserver(function(entries) {
+      entries.forEach(function(e) {
+        if (!e.isIntersecting) return;
+        var j = chartJobs[e.target.id];
+        if (j) { drawChartNow(e.target.id, j.lines, j.opts); chartObserver.unobserve(e.target); }
+      });
+    }, { rootMargin: '300px' });
+  }
+  chartObserver.observe(cv);
+}
+
+function drawChartsIn(root) {
+  if (!root) return;
+  root.querySelectorAll('canvas.lazy-canvas').forEach(function(cv) {
+    var j = chartJobs[cv.id];
+    if (j) {
+      drawChartNow(cv.id, j.lines, j.opts);
+      if (chartObserver) chartObserver.unobserve(cv);
+    }
+  });
+}
+
 function drawAll(data) {
+  chartJobs = {};
+  if (chartObserver) { chartObserver.disconnect(); chartObserver = null; }
   (data.assets || []).forEach(function(a) {
     if (a.error || !a.curve) return;
     var c = a.curve;
-    drawChart('cv-eq-' + a.code, [
+    scheduleChart('cv-eq-' + a.code, [
       {name: '策略', color: '#f0b85c', data: c.strategy},
       {name: '持有', color: '#5aa7ff', data: c.bench}
     ], {dates: c.dates, height: 185});
@@ -346,14 +407,14 @@ function drawAll(data) {
       for (var i = 0; i < c.dates.length; i++) { if (c.dates[i] >= t.date) { idx = i; break; } }
       markers.push({date: t.date, value: c.price[idx], color: t.side === 'buy' ? '#ef5353' : '#23b26b'});
     });
-    drawChart('cv-pr-' + a.code, [{name: '价格', color: '#5aa7ff', data: c.price}], {
+    scheduleChart('cv-pr-' + a.code, [{name: '价格', color: '#5aa7ff', data: c.price}], {
       dates: c.dates, height: 170, markers: markers, digits: 2
     });
   });
   var p = data.portfolio;
   if (p && !p.error && p.curve && p.curve.dates && p.curve.dates.length) {
     var pc = p.curve;
-    drawChart('cv-pf', [
+    scheduleChart('cv-pf', [
       {name: '组合', color: '#f0b85c', data: pc.strategy},
       {name: '混合持有', color: '#5aa7ff', data: pc.bench}
     ], {dates: pc.dates, height: 200});
@@ -439,7 +500,7 @@ function ensureWasm() {
   wasmPromise = new Promise(function(resolve, reject) {
     if (typeof Go === 'undefined') { reject(new Error('wasm_exec.js 未加载')); return; }
     var go = new Go();
-    fetch('quant.wasm').then(function(r) {
+    fetch('quant.wasm?v=' + encodeURIComponent(window.QUANT_WASM_VER || 'dev')).then(function(r) {
       if (!r.ok) throw new Error('quant.wasm HTTP ' + r.status);
       if (WebAssembly.instantiateStreaming) {
         return WebAssembly.instantiateStreaming(r.clone(), go.importObject).catch(function() {
@@ -492,19 +553,80 @@ function buildLiveSnapshot() {
   });
 }
 
-function renderSnapshot(data, mode, manual) {
+var CACHE_KEY = 'quantgo_live_snapshot_v1';
+var lastSig = null;
+
+function snapshotSig(data) {
+  return JSON.stringify({
+    a: (data.assets || []).map(function(a) { return [a.code, a.date, a.close, a.target]; }),
+    p: (data.portfolio && data.portfolio.latest_weights) || []
+  });
+}
+
+function saveCache(data) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), data: data })); } catch (e) {}
+}
+
+function loadCached() {
+  try {
+    var raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return false;
+    var obj = JSON.parse(raw);
+    if (!obj || !obj.data || !obj.data.portfolio) return false;
+    renderSnapshot(obj.data, 'live', false, true);
+    return true;
+  } catch (e) { return false; }
+}
+
+function renderSnapshot(data, mode, manual, cached) {
   firstError = null;
+  var sig = snapshotSig(data);
+  var hasCards = !!document.querySelector('#card-portfolio');
+  // 数据没变化时不重建 DOM，只更新时间戳，避免打断阅读和闪烁。
+  if (!manual && hasCards && lastSig === sig) {
+    var st0 = document.getElementById('snap-time');
+    if (mode === 'live') st0.textContent = '直连新浪行情 · 更新于 ' + (data.fetched_at || '—') + '（Go WebAssembly 本地实时计算）';
+    var b0 = document.getElementById('live-badge');
+    b0.textContent = '直连新浪 · 每 5 分钟自动更新';
+    b0.className = 'badge live';
+    var btn0 = document.getElementById('btn-refresh');
+    if (btn0) { btn0.disabled = false; btn0.textContent = '刷新行情'; }
+    return;
+  }
+  lastSig = sig;
+  // 保留展开的 details 与滚动位置
+  var openKeys = [];
+  if (hasCards) {
+    document.querySelectorAll('#root details').forEach(function(d, i) { if (d.open) openKeys.push(i); });
+  }
+  var scrollY = window.scrollY || document.documentElement.scrollTop || 0;
   document.getElementById('root').innerHTML =
     renderPortfolio(data.portfolio) + (data.assets || []).map(renderAsset).join('');
+  var ds = document.querySelectorAll('#root details');
+  openKeys.forEach(function(i) { if (ds[i]) ds[i].open = true; });
+  window.scrollTo(0, scrollY);
   drawAll(data);
+  // 展开资产详情时再补画其中的 Canvas
+  document.querySelectorAll('details.asset-details').forEach(function(d) {
+    d.addEventListener('toggle', function() { if (d.open) drawChartsIn(d); });
+  });
+  document.querySelectorAll('details.asset-details[open]').forEach(drawChartsIn);
+
   var badge = document.getElementById('live-badge');
   var st = document.getElementById('snap-time');
-  if (mode === 'live') {
+  if (cached) {
     liveMode = true;
+    st.textContent = '本地缓存 · 更新于 ' + (data.fetched_at || '—') + '（正在后台刷新…）';
+    badge.textContent = '本地缓存 · 后台刷新中';
+    badge.className = 'badge live';
+  } else if (mode === 'live') {
+    liveMode = true;
+    window.__lastLiveAt = Date.now();
     st.textContent = '直连新浪行情 · 更新于 ' + (data.fetched_at || '—') + '（Go WebAssembly 本地实时计算）';
     badge.textContent = manual ? '已直连刷新 ' + new Date().toLocaleTimeString() : '直连新浪 · 每 5 分钟自动更新';
     badge.className = 'badge live';
     document.getElementById('sched-note').textContent = '行情由本页直连新浪并实时计算；GitHub Actions 快照作为离线兜底';
+    saveCache(data);
   } else {
     liveMode = false;
     st.textContent = '快照生成于 ' + (data.fetched_at || '—') + '（GitHub Actions；直连失败时兜底）';
@@ -550,10 +672,18 @@ function loadSnapshot(manual, liveErr) {
 }
 
 document.getElementById('btn-refresh').addEventListener('click', function() { loadLive(true); });
+loadCached();
 loadLive(false);
-// 直连模式下每 5 分钟重算；直连失败（离线/被拦）时每 60 秒检查 Actions 快照。
-setInterval(function() { loadLive(false); }, 300000);
-setInterval(function() { if (!liveMode) loadSnapshot(false); }, 60000);
+// 直连模式下每 5 分钟重算；页面隐藏时跳过，避免浪费流量与打断用户。
+document.addEventListener('visibilitychange', function() {
+  if (!document.hidden && Date.now() - (window.__lastLiveAt || 0) > 300000) loadLive(false);
+});
+setInterval(function() {
+  if (document.hidden) return;
+  window.__lastLiveAt = Date.now();
+  loadLive(false);
+}, 300000);
+setInterval(function() { if (!document.hidden && !liveMode) loadSnapshot(false); }, 60000);
 </script>
 </body>
 </html>

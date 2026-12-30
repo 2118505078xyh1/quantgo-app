@@ -114,8 +114,11 @@ func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short stri
 	case "ma":
 		p := a.effectiveMA()
 		w, err = MATrendWeights(bars, p)
-		return fmt.Sprintf("SMA%d±%.1f%%", p.N, p.Hyst*100),
-			"均线趋势（SMA）", "均线趋势", w, err
+		label := fmt.Sprintf("SMA%d", p.N)
+		if p.Hyst > 0 {
+			label = fmt.Sprintf("SMA%d±%.1f%%", p.N, p.Hyst*100)
+		}
+		return label, "均线趋势（SMA）", "均线趋势", w, err
 	case "dualma":
 		p := a.effectiveDualMA()
 		w, err = DualMAWeights(closes, p)
