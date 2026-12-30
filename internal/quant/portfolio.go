@@ -6,12 +6,12 @@ import (
 	"sort"
 )
 
-// 四层组合框架（Layer 0-3）：
+// 四层组合框架（Layer 1-4）：
 //
-//	Layer 0 资产层：若干条腿（不同 ETF / 不同市场），要求低相关；
-//	Layer 1 状态层：把组合环境判为 进攻 / 中性 / 防御，给出风险预算上限；
-//	Layer 2 卫星层：每条腿用各自的择时信号决定「这条腿买多少」（0..1）；
-//	Layer 3 组合层：腿间资金分配（固定 / 逆波动）+ 组合波动目标 + 目标仓位再平衡。
+//	Layer 1 资产层：若干条腿（不同 ETF / 不同市场），要求低相关；
+//	Layer 2 状态层：把组合环境判为 进攻 / 中性 / 防御，给出风险预算上限；
+//	Layer 3 卫星层：每条腿用各自的择时信号决定「这条腿买多少」（0..1）；
+//	Layer 4 组合层：腿间资金分配（固定 / 逆波动）+ 组合波动目标 + 目标仓位再平衡。
 //
 // 关键设计：
 //   - 状态层作用在**组合层**，不作用在单资产上（给单资产再加闸门等于双重削减收益）；
@@ -47,7 +47,7 @@ func (r Regime) Text() string {
 	return "未知"
 }
 
-// RegimeConfig 状态层参数（Layer 1）。
+// RegimeConfig 状态层参数（Layer 2）。
 type RegimeConfig struct {
 	MaN           int     // 趋势均线窗口（组合净值）
 	SlopeN        int     // 均线斜率回看（0 = 不看斜率）
@@ -100,7 +100,7 @@ func (c RegimeConfig) Budget(r Regime) float64 {
 	return 0
 }
 
-// PortfolioLeg 组合里的一条腿（Layer 0 + Layer 2）。
+// PortfolioLeg 组合里的一条腿（Layer 1 + Layer 3）。
 type PortfolioLeg struct {
 	// Code / Name 展示用。
 	Code string
@@ -131,7 +131,7 @@ type PortfolioConfig struct {
 	VolTarget float64
 	// StaticWeight true = 用每条腿的 BaseWeight 固定分配；false = 逆波动分配。
 	StaticWeight bool
-	// SleeveBudget 风险预算分组（Layer 3）：给定时按组分配总预算，
+	// SleeveBudget 风险预算分组（Layer 4）：给定时按组分配总预算，
 	// 组内仍用逆波动（1/σ 归一）。例如 core 0.7 / satellite 0.3：
 	// 主攻腿合计拿 70% 风险预算，分散腿合计拿 30%，避免新增低波资产稀释主攻腿超额。
 	// 每条腿的 Sleeve 都必须在 map 里，否则退回全池逆波动。
@@ -536,9 +536,11 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			}
 		}
 		selBaseSum := 0.0
-		for li := range legs {
+		selSleeve := map[string]float64{}
+		for li, p := range legs {
 			if active[li] {
 				selBaseSum += baseW[li]
+				selSleeve[p.sleeve] += baseW[li]
 			}
 		}
 		tgt := make([]float64, len(legs))
@@ -547,8 +549,18 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 				continue
 			}
 			w := baseW[li]
-			if cfg.RenormHoldings && selBaseSum > 0 {
-				w /= selBaseSum
+			if cfg.RenormHoldings {
+				if len(cfg.SleeveBudget) > 0 && p.sleeve != "" {
+					// 滑块内归一：选中腿仍按滑块预算（主攻 70% / 分散 30%）分配；
+					// 某个滑块当天没有命中的腿，则该滑块预算留现金，不挪给另一个滑块。
+					if sb := cfg.SleeveBudget[p.sleeve]; sb > 0 && selSleeve[p.sleeve] > 0 {
+						w = sb * baseW[li] / selSleeve[p.sleeve]
+					} else {
+						w = 0
+					}
+				} else if selBaseSum > 0 {
+					w /= selBaseSum
+				}
 			}
 			s := p.sig[i-1]
 			tgt[li] = w * (core + (1-core)*s) * budget * scale
@@ -657,7 +669,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 	return nav, bench, weights, states, trades, baseW
 }
 
-// pfBaseWeights 计算每条腿的基准资金权重（Layer 3 的风险预算分配）。
+// pfBaseWeights 计算每条腿的基准资金权重（Layer 4 的风险预算分配）。
 //
 // 优先级：StaticWeight（固定 BaseWeight）> SleeveBudget（分滑块逆波动）> 全池逆波动。
 func pfBaseWeights(cfg PortfolioConfig, legs []*pfLegData, legRet [][]float64) []float64 {

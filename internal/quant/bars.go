@@ -79,7 +79,7 @@ func (a Asset) effectiveDualMA() DualMAParams {
 	return DefaultDualMA
 }
 
-// 风险预算分组（Layer 3 资金分配用）。
+// 风险预算分组（Layer 4 资金分配用）。
 const (
 	SleeveCore      = "core"
 	SleeveSatellite = "satellite"

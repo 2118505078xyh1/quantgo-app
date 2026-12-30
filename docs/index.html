@@ -221,7 +221,7 @@ function renderPortfolio(p) {
   s += tile('3 倍成本（压力）', pct(p.stress && p.stress.total) + ' / ' + pct(p.stress && p.stress.bench_total), clsPct(p.stress && p.stress.excess), true);
   s += '</div>';
   // 资产腿表（全宽，默认折叠）
-  s += '<details class="pf-details"><summary>Layer 0/2 · 全部 13 条腿与策略（当前持仓 ' + (p.holdings || 0) + ' 只）</summary>';
+  s += '<details class="pf-details"><summary>Layer 1/3 · 全部 13 条腿与策略（当前持仓 ' + (p.holdings || 0) + ' 只）</summary>';
   var legRows = (p.legs || []).map(function(l) {
     var sc = l.state === 'attack' ? 'st-attack' : (l.state === 'defense' ? 'st-defense' : 'st-neutral');
     var sl = l.sleeve === 'core' ? '主攻' : '分散';
@@ -232,7 +232,7 @@ function renderPortfolio(p) {
   s += tbl(['腿', '分组', '资金权重', '信号', '波动', '单腿策略 vs 持有'], legRows) + '</details>';
   s += '<div class="pfcols">';
   // 中：状态历史
-  s += '<div class="pfcol"><h4>Layer 1 · 状态灯历史 <span class="muted">最近 30 日</span></h4>';
+  s += '<div class="pfcol"><h4>Layer 2 · 状态灯历史 <span class="muted">最近 30 日</span></h4>';
   var ss = p.state_series || [];
   var tail = ss.slice(Math.max(0, ss.length - 30));
   var line = '';
@@ -244,19 +244,24 @@ function renderPortfolio(p) {
   s += '<div class="muted" style="font-size:11px;margin-top:6px"><span style="color:#23b26b">■</span> 进攻 <span style="color:#f0b85c">■</span> 中性 <span style="color:#ef5353">■</span> 防御</div>';
   s += '</div>';
   // 右：最新目标权重（最新交易日，而不是月初那条）
-  s += '<div class="pfcol"><h4>Layer 3 · 最新目标权重 <span class="muted">' + (p.end || '') + '</span></h4>';
+  s += '<div class="pfcol"><h4>Layer 4 · 最新目标权重 <span class="muted">' + (p.end || '') + '</span></h4>';
   var lw = p.latest_weights || [];
   if (!lw.length) {
     var ws = p.weights || [];
     if (ws.length) lw = ws[ws.length - 1].weights || [];
   }
+  var invested = 0;
   (p.legs || []).forEach(function(l, i) {
     var w = lw[i] || 0;
+    invested += w;
     if (w > 0) s += '<div class="pfleg"><b>' + (l.code || '') + ' ' + (l.name || '') + '</b><span>' + pct(w) + '</span></div>';
   });
   var empty = lw.filter(function(w) { return !(w > 0); }).length;
   if (empty > 0) s += '<div class="pfleg muted">其余 ' + empty + ' 只空仓</div>';
-  s += '<div class="muted" style="font-size:11px;margin-top:6px">信号为 1 的腿按 20 日动量取前 5 条；命中腿吃满风险预算（主攻 70% / 分散 30%），没有信号则空仓</div>';
+  var cash = Math.max(0, 1 - invested);
+  s += '<div class="pfleg" style="border-top:1px solid #1b2740;margin-top:4px;padding-top:4px"><b>现金</b><span>' + pct(cash) + '</span></div>';
+  s += '<div class="muted" style="font-size:11px;margin-top:4px">权重合计 ' + pct(invested) + ' + 现金 ' + pct(cash) + ' = 100%</div>';
+  s += '<div class="muted" style="font-size:11px;margin-top:4px">信号为 1 的腿按 20 日动量取前 5 条；各滑块内按选中腿逆波动分配（主攻 70% / 分散 30%，未命中的滑块预算留现金）</div>';
   s += '</div>';
   s += '</div>';
   // 曲线

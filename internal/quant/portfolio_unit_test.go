@@ -333,6 +333,53 @@ func TestPortfolioMaxHoldings(t *testing.T) {
 	}
 }
 
+// TestPortfolioSleeveMaxHoldings 最多持有 5 只时仍保持滑块预算：主攻 70% / 分散 30%。
+func TestPortfolioSleeveMaxHoldings(t *testing.T) {
+	mk := func(code, sleeve string, step float64) PortfolioLeg {
+		b := flatBars(300, 1.0, step, "2024-01-01")
+		cl := make([]float64, len(b))
+		sig := make([]float64, len(b))
+		for i := range b {
+			cl[i] = b[i].Close
+			sig[i] = 1
+		}
+		opt := DefaultOptions(false)
+		opt.Cash = 1_000_000
+		return PortfolioLeg{Code: code, Name: code, Bars: b, Closes: cl, Signal: sig, Opt: opt, Sleeve: sleeve}
+	}
+	cfg := PortfolioConfig{
+		Legs: []PortfolioLeg{
+			mk("C1", SleeveCore, 0.004), mk("C2", SleeveCore, 0.001),
+			mk("S1", SleeveSatellite, 0.003), mk("S2", SleeveSatellite, 0.0005),
+		},
+		Regime: DefaultRegimeConfig(), UseRegime: false, VolTarget: 0,
+		SleeveBudget: map[string]float64{SleeveCore: 0.7, SleeveSatellite: 0.3},
+		MaxHoldings:  2, RankN: 20, RenormHoldings: true,
+		Cash: 1_000_000, Start: "2024-01-01",
+	}
+	legs, dates, err := pfPrepare(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, weights, _, _, _ := pfSimulate(cfg, legs, dates)
+	for i, w := range weights {
+		if i <= 20 {
+			continue
+		}
+		coreSum, satSum := 0.0, 0.0
+		for li, p := range legs {
+			if p.sleeve == SleeveCore {
+				coreSum += w[li]
+			} else {
+				satSum += w[li]
+			}
+		}
+		if math.Abs(coreSum-0.7) > 1e-9 || math.Abs(satSum-0.3) > 1e-9 {
+			t.Fatalf("第 %d 日滑块权重 core=%.4f sat=%.4f，期望 0.7/0.3：%v", i, coreSum, satSum, w)
+		}
+	}
+}
+
 // TestStrategyHold 长期持有策略：信号恒为 1。
 func TestStrategyHold(t *testing.T) {
 	bars := flatBars(30, 1, 0.001, "2024-01-01")

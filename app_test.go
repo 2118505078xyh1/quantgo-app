@@ -84,5 +84,5 @@ func TestPortfolioCardRenders(t *testing.T) {
 	app.Find("text:/状态灯：进攻/")
 	app.Find("text:/年度胜率 2/3/")
 	app.Find("text:/组合总收益/")
-	app.Find("text:/Layer 0/2/")
+	app.Find("text:/Layer 1\\/3/")
 }

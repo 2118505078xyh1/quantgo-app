@@ -303,9 +303,9 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	cardChildren := []core.Node{
 		head, meta,
 		core.View{Style: core.Style{Gap: 6, Margin: core.Edges{Top: 4}}, Children: metricRows},
-		section("Layer 0/2 · 资产腿与卫星信号", legNodes...),
-		section("Layer 1 · 状态灯历史（最近 30 日）", stateDots...),
-		section("Layer 3 · 分滑块逆波动 + 最多 5 只 + 波动目标（下面是年度胜率表）", yearNodes...),
+		section("Layer 1/3 · 资产腿与卫星信号", legNodes...),
+		section("Layer 2 · 状态灯历史（最近 30 日）", stateDots...),
+		section("Layer 4 · 分滑块逆波动 + 最多 5 只 + 波动目标（下面是年度胜率表）", yearNodes...),
 	}
 	return core.View{
 		TestID: "card-portfolio",
