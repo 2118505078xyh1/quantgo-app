@@ -107,7 +107,7 @@ th{color:var(--muted);font-weight:600}
 <script>
 var firstError = null;
 // 前端密码只做「软遮挡」：修改下面的 hash 即可换密码（sha256(明文)）。
-var DETAIL_HASH = '4669f8ffd09dcb56c1b8b1272dacc37cf3db9d12ae6f687c04e98f17d8146bb3';
+var DETAIL_HASH = 'c8205c00059218a8b14e3e88d4e988b1a389dff4a14a925c7aa7e866858c81da';
 var detailUnlocked = false;
 try { detailUnlocked = sessionStorage.getItem('quantgo_detail_unlocked') === '1'; } catch (e) {}
 var lastData = null, lastMode = 'live';
