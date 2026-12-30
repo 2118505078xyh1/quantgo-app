@@ -1,4 +1,4 @@
-// Command QuantGo 是一个多资产 ETF（2 条主攻腿 + 11 条分散腿）的 NSGo 原生 App：
+// Command QuantGo 是一个 13 只 ETF 研究池（各自策略信号 + 组合层选强等权）的 NSGo 原生 App：
 // 自动更新行情、MACD0 趋势策略 vs 持有、分年度/参数稳健性/分钟执行校验。
 //
 //go:generate go run ./cmd/genicon
@@ -97,7 +97,7 @@ func rootWithLoader(cx *core.Scope, loader func(context.Context) (quant.Snapshot
 		Children: []core.Node{
 			core.View{Style: core.Style{FlexGrow: 1, Gap: 2}, Children: []core.Node{
 				core.Text{Content: "QuantGo", Style: core.Style{FontSize: 20, FontWeight: core.FontWeightBold, Color: cText}},
-				core.Text{Content: "多资产研究池：2 条主攻腿（纳指 513100 · 白酒 512690）+ 11 条分散腿", Style: core.Style{FontSize: 11, Color: cMuted}},
+				core.Text{Content: "13 只 ETF 研究池 · 各自信号 · 组合最多持有 5 只等权", Style: core.Style{FontSize: 11, Color: cMuted}},
 			}},
 			ui.Button{
 				TextFunc: func() string {
@@ -195,14 +195,14 @@ func regimeColor(r quant.Regime) (bg, border, fg core.Color) {
 	}
 }
 
-// portfolioCard 组合层（四层框架）卡片：状态灯、指标、资产腿、年度胜率表。
+// portfolioCard 组合卡片：13 只 ETF 各自信号、最多 5 只等权、指标与年度胜率表。
 func portfolioCard(p quant.PortfolioResult) core.Node {
 	if p.Error != "" {
 		return core.View{
 			TestID: "card-portfolio",
 			Style:  core.Style{Background: cCard, BorderWidth: 1, BorderColor: cLine, CornerRadius: 12, Padding: core.All(12), Gap: 6},
 			Children: []core.Node{
-				core.Text{Content: "组合层 · 四层框架", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
+				core.Text{Content: "组合 · 13 只 ETF 各自信号", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
 				core.Text{Content: "组合数据错误：" + p.Error, Style: core.Style{FontSize: 12, Color: cRed}},
 			},
 		}
@@ -210,13 +210,16 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	m := p.Metrics
 	bg, border, fg := regimeColor(p.State)
 	headKids := []core.Node{
-		core.Text{Content: "组合层 · 四层框架", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
-		pill("状态灯："+p.StateText, bg, border, fg),
+		core.Text{Content: "组合 · 13 只 ETF 各自信号", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
+	}
+	if p.UseRegime {
+		headKids = append(headKids, pill("状态灯："+p.StateText, bg, border, fg))
+	}
+	headKids = append(headKids,
 		pill("敞口 "+pct(p.Exposure), cTile, cLine, cMuted),
-		pill("风险预算 "+pct(p.Budget), cTile, cLine, cMuted),
 		pill("平均两两相关 "+num(p.Correlation, 3), cTile, cLine, cMuted),
 		pill(fmt.Sprintf("年度胜率 %d/%d", p.YearWins, p.YearTotal), core.RGB(0x332713), cGold, core.RGB(0xf5cd8e)),
-	}
+	)
 	if p.MaxHoldings > 0 {
 		headKids = append(headKids, pill(fmt.Sprintf("持仓 %d / %d", p.Holdings, p.MaxHoldings), cTile, cLine, cMuted))
 	}
@@ -224,8 +227,12 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 		Style:    core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter, Wrap: core.Wrap},
 		Children: headKids,
 	}
+	benchText := "等权持有全部 13 只 ETF"
+	if p.WeightMode != "equal" {
+		benchText = "按基准权重持有全部 ETF"
+	}
 	meta := core.Text{
-		Content: fmt.Sprintf("区间 %s ~ %s（%d 日）· 基准 = 同样资金分配的混合持有", p.Start, p.End, p.Days),
+		Content: fmt.Sprintf("区间 %s ~ %s（%d 日）· 基准 = %s · 最多同时持有 5 只，等权，可空仓", p.Start, p.End, p.Days, benchText),
 		Style:   core.Style{FontSize: 11, Color: cMuted},
 	}
 	metricRows := []core.Node{
@@ -247,7 +254,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 		),
 		tileRow(
 			tile("3 倍成本（压力）", pct(p.Stress.Total)+" / "+pct(p.Stress.BenchTotal), pctColor(p.Stress.Excess), 11),
-			tile("波动目标", pct(p.VolTarget), cText, 13),
+			tile("选强规则", "等权 · 风险调整动量", cText, 11),
 		),
 	}
 
@@ -260,7 +267,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 				core.Text{Content: l.Code + " " + l.Name, Style: core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: cText}},
 				pill(l.StateText, lbg, lb, lfg),
 			}},
-			core.Text{Content: fmt.Sprintf("资金权重 %s · 信号 %s · 年化波动 %s", pct(l.Weight), pct(l.Signal), pct(l.Vol)),
+			core.Text{Content: fmt.Sprintf("当前权重 %s · 信号 %s · 年化波动 %s", pct(l.Weight), pct(l.Signal), pct(l.Vol)),
 				Style: core.Style{FontSize: 11, Color: cMuted}},
 			core.Text{Content: fmt.Sprintf("单腿策略 %s vs 自身持有 %s", pct(l.Total), pct(l.BenchTotal)),
 				Style: core.Style{FontSize: 11, Color: pctColor(l.Total - l.BenchTotal)}},
@@ -303,10 +310,12 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	cardChildren := []core.Node{
 		head, meta,
 		core.View{Style: core.Style{Gap: 6, Margin: core.Edges{Top: 4}}, Children: metricRows},
-		section("Layer 1/3 · 资产腿与卫星信号", legNodes...),
-		section("Layer 2 · 状态灯历史（最近 30 日）", stateDots...),
-		section("Layer 4 · 分滑块逆波动 + 最多 5 只 + 波动目标（下面是年度胜率表）", yearNodes...),
+		section("Layer 1 · 13 只 ETF 与各自信号", legNodes...),
 	}
+	if p.UseRegime {
+		cardChildren = append(cardChildren, section("状态灯历史（最近 30 日）", stateDots...))
+	}
+	cardChildren = append(cardChildren, section("Layer 2 · 等权 + 最多 5 只（下面是年度胜率表）", yearNodes...))
 	return core.View{
 		TestID: "card-portfolio",
 		Style: core.Style{

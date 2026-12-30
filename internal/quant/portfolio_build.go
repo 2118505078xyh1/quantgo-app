@@ -4,33 +4,24 @@ import (
 	"fmt"
 )
 
-// DefaultPortfolioConfig 组合层的默认配置（研究结论固定下来的参数）。
+// DefaultPortfolioConfig 组合层的默认配置（无主攻/分散滑块，自由分配）。
 //
-//	Layer 2 状态层：MA200 ±2% 滞回 + 20 日斜率 + 20 日市场波动 > 35% 防御；
-//	                风险预算 进攻 100% / 中性 100% / 防御 70%
-//	                —— 闸门只作用在组合层，不作用在单资产上。
-//	Layer 4 组合层：分滑块逆波动（主攻腿 70% / 分散腿 30%）
-//	                + 最多同时持有 5 只（信号为 1 的腿按 20 日动量取前 5，命中腿吃满预算）
-//	                + 组合波动目标 25%。
-//
-// 主攻腿（core）：513100 TREAD、512690 MACD0+波动率；
-// 分散腿（satellite）：黄金、白银、原油、豆粕、标普、富时A50、德国、日经、恒生、中证A100、红利低波，
-// 每只标的的 Strategy 与参数由 cmd/strategysearch 的网格搜索 + 邻域稳健门槛选出。
-// 滑块把大部分风险预算留给已验证的两条主攻腿，新增资产只拿小比例预算做低相关分散。
+// 规则（简化成两层：标的与信号 → 组合）：
+//   - 13 只 ETF 各自用自己的策略信号（0/1）；
+//   - 组合层：信号为 1 的腿里，按过去 20 日「风险调整动量」（20 日收益 / 20 日波动）
+//     从强到弱取前 5 条，等权持有（每条 1/K）；不足 5 条就只持这些，全无信号则空仓；
+//   - 不设固定主攻/分散预算、不叠加状态层与组合波动目标（实测这两者对这套
+//     选强规则会同时降低收益与夏普；需要时可用 UseRegime / VolTarget 打开）。
 func DefaultPortfolioConfig() PortfolioConfig {
 	return PortfolioConfig{
 		Regime: RegimeConfig{
 			MaN: 200, SlopeN: 20, SlopeMin: 0.002, Hyst: 0.02, VolN: 20, VolMax: 0.35,
 			AttackBudget: 1.0, NeutralBudget: 1.0, DefenseBudget: 0.70,
 		},
-		UseRegime:    true,
-		VolTarget:    0.25,
-		StaticWeight: false,
-		CoreFraction: 0,
-		SleeveBudget: map[string]float64{
-			SleeveCore:      0.70,
-			SleeveSatellite: 0.30,
-		},
+		UseRegime:      false,
+		VolTarget:      0,
+		WeightMode:     "equal",
+		RankMode:       "riskadj",
 		MaxHoldings:    5,
 		RankN:          20,
 		RenormHoldings: true,
@@ -38,7 +29,7 @@ func DefaultPortfolioConfig() PortfolioConfig {
 	}
 }
 
-// BuildPortfolio 从原始行情构建组合（每只 ETF 用自己的策略作为卫星信号，按滑块分配风险预算）。
+// BuildPortfolio 从原始行情构建组合（13 只 ETF 各自策略信号，统一选强、等权持有）。
 func BuildPortfolio(raw RawData) (*PortfolioResult, error) {
 	return BuildPortfolioWith(raw, DefaultPortfolioConfig())
 }
@@ -63,7 +54,7 @@ func BuildPortfolioWith(raw RawData, cfg PortfolioConfig) (*PortfolioResult, err
 		opt := DefaultOptions(a.T1)
 		legs = append(legs, PortfolioLeg{
 			Code: a.Code, Name: a.Name, Bars: bars, Closes: closes, Signal: sig,
-			Opt: opt, Sleeve: a.Sleeve,
+			Opt: opt,
 		})
 	}
 	cfg.Legs = legs

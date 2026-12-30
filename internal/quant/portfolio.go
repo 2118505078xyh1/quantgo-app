@@ -6,12 +6,11 @@ import (
 	"sort"
 )
 
-// 四层组合框架（Layer 1-4）：
+// 组合框架（简化为两层）：
 //
-//	Layer 1 资产层：若干条腿（不同 ETF / 不同市场），要求低相关；
-//	Layer 2 状态层：把组合环境判为 进攻 / 中性 / 防御，给出风险预算上限；
-//	Layer 3 卫星层：每条腿用各自的择时信号决定「这条腿买多少」（0..1）；
-//	Layer 4 组合层：腿间资金分配（固定 / 逆波动）+ 组合波动目标 + 目标仓位再平衡。
+//	Layer 1 标的与信号：13 只 ETF 各自用自己的策略输出 0/1 信号；
+//	Layer 2 组合：信号为 1 的腿按风险调整动量选前 MaxHoldings 只，等权持有（可空仓）；
+//	              可选叠加状态层风险预算与组合波动目标（默认关闭）。
 //
 // 关键设计：
 //   - 状态层作用在**组合层**，不作用在单资产上（给单资产再加闸门等于双重削减收益）；
@@ -47,7 +46,7 @@ func (r Regime) Text() string {
 	return "未知"
 }
 
-// RegimeConfig 状态层参数（Layer 2）。
+// RegimeConfig 状态层参数（可选，默认关闭）。
 type RegimeConfig struct {
 	MaN           int     // 趋势均线窗口（组合净值）
 	SlopeN        int     // 均线斜率回看（0 = 不看斜率）
@@ -100,7 +99,7 @@ func (c RegimeConfig) Budget(r Regime) float64 {
 	return 0
 }
 
-// PortfolioLeg 组合里的一条腿（Layer 1 + Layer 3）。
+// PortfolioLeg 组合里的一条腿（ETF + 自己的策略信号）。
 type PortfolioLeg struct {
 	// Code / Name 展示用。
 	Code string
@@ -109,46 +108,42 @@ type PortfolioLeg struct {
 	Bars []Bar
 	// Closes 与 Bars 等长的收盘价。
 	Closes []float64
-	// Signal 卫星信号（0..1），与 Bars 等长：第 i 根由第 i 根收盘决定。
+	// Signal 策略信号（0..1），与 Bars 等长：第 i 根由第 i 根收盘决定。
 	Signal []float64
 	// Opt 该腿的成本与规则（佣金、滑点、冲击、整手、涨跌停、量限、T+1）。
 	Opt Options
-	// BaseWeight 固定资金分配比例（0..1）；StaticWeight=true 时使用。
-	BaseWeight float64
-	// Sleeve 风险预算分组（如 "core" / "satellite"）；配合 SleeveBudget 使用。
-	Sleeve string
 }
 
 // PortfolioConfig 组合参数。
 type PortfolioConfig struct {
 	// Legs 至少两条腿。
 	Legs []PortfolioLeg
-	// Regime 状态层参数。
+	// Regime 状态层参数（UseRegime=false 时不参与）。
 	Regime RegimeConfig
-	// UseRegime 是否启用状态层风险预算。
+	// UseRegime 是否启用状态层风险预算（默认关闭：实测会降低收益与夏普）。
 	UseRegime bool
-	// VolTarget 组合年化波动目标；0 = 关闭。
+	// VolTarget 组合年化波动目标；0 = 关闭（默认关闭）。
 	VolTarget float64
-	// StaticWeight true = 用每条腿的 BaseWeight 固定分配；false = 逆波动分配。
-	StaticWeight bool
-	// SleeveBudget 风险预算分组（Layer 4）：给定时按组分配总预算，
-	// 组内仍用逆波动（1/σ 归一）。例如 core 0.7 / satellite 0.3：
-	// 主攻腿合计拿 70% 风险预算，分散腿合计拿 30%，避免新增低波资产稀释主攻腿超额。
-	// 每条腿的 Sleeve 都必须在 map 里，否则退回全池逆波动。
-	SleeveBudget map[string]float64
 	// MaxHoldings 同时持有的腿数上限（0 = 不限）。信号为 1 的腿超过上限时，
-	// 按过去 RankN 日动量从强到弱取前 MaxHoldings 条，其余空仓（现金）。
+	// 按 RankMode 排序取前 MaxHoldings 条，其余空仓（现金）。
 	MaxHoldings int
 	// RankN 选腿动量的回看窗口（默认 20 日）。
 	RankN int
-	// RenormHoldings true = 把命中腿的基准权重重新归一到 1，让命中的腿吃满风险预算；
+	// RenormHoldings true = 选中腿的权重重新归一到 1（吃满预算）；
 	// false = 未命中的预算留现金。
 	RenormHoldings bool
-	// CoreFraction 每条腿的「核心底仓」比例（0..1）：
-	//   目标仓位 = baseW × (Core + (1-Core) × 卫星信号)。
-	//   Core=0 = 纯卫星（信号 0/1，满仓或空仓）；Core=0.5 = 一半底仓 + 一半卫星。
-	//   提高 Core 会缩小相对基准的偏离（胜年更多、超额更少），降低 Core 反之。
-	CoreFraction float64
+	// WeightMode 选中腿之间的权重分配：
+	// "equal"（默认，等权）| "invvol"（全样本逆波动）| "rvol"（近 20 日逆波动）| "mom" | "momvol" | "rank"。
+	WeightMode string
+	// RankMode 选腿排序方式："riskadj"（默认，动量 / 近 20 日波动）| "mom"（纯动量）。
+	RankMode string
+	// MaxLegWeight 单腿权重上限（0 = 不限）；超出部分按比例分给未达上限的腿，分不出去留现金。
+	MaxLegWeight float64
+	// DDStart / DDFull / DDFloor 账户回撤动态缩仓：回撤超过 DDStart 开始线性压降，
+	// 到 DDFull 时压到 DDFloor 倍；DDStart<=0 关闭。
+	DDStart float64
+	DDFull  float64
+	DDFloor float64
 	// Cash 组合初始资金。
 	Cash float64
 	// Start 回测起点 YYYY-MM-DD；空 = ResearchStart。
@@ -161,7 +156,6 @@ type PortfolioConfig struct {
 type PortfolioLegResult struct {
 	Code       string    `json:"code"`
 	Name       string    `json:"name"`
-	Sleeve     string    `json:"sleeve"`
 	Weight     float64   `json:"weight"`
 	Exposure   float64   `json:"exposure"`
 	Signal     float64   `json:"signal"`
@@ -195,6 +189,10 @@ type PortfolioResult struct {
 	Budget      float64                `json:"budget"`
 	Exposure    float64                `json:"exposure"`
 	VolTarget   float64                `json:"vol_target"`
+	UseRegime   bool                   `json:"use_regime"`
+	WeightMode  string                 `json:"weight_mode"`
+	RankMode    string                 `json:"rank_mode"`
+	RankN       int                    `json:"rank_n"`
 	Correlation float64                `json:"correlation"`
 	YearWins    int                    `json:"year_wins"`
 	YearTotal   int                    `json:"year_total"`
@@ -302,12 +300,11 @@ func regimeAt(series []float64, i int, cfg RegimeConfig, vols []float64) Regime 
 
 // pfLegData 内部：一条腿对齐到公共日期轴后的数据。
 type pfLegData struct {
-	code, name, sleeve string
-	bars               []Bar
-	cl                 []float64
-	sig                []float64
-	opt                Options
-	base               float64
+	code, name string
+	bars       []Bar
+	cl         []float64
+	sig        []float64
+	opt        Options
 }
 
 // pfPrep 把各腿裁到公共交易日轴（缺腿的日期整体剔除）。
@@ -336,9 +333,9 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 			si = 0
 		}
 		p := &pfLegData{
-			code: l.Code, name: l.Name, sleeve: l.Sleeve,
+			code: l.Code, name: l.Name,
 			bars: l.Bars[si:], cl: l.Closes[si:], sig: l.Signal[si:],
-			opt: l.Opt, base: l.BaseWeight,
+			opt: l.Opt,
 		}
 		if p.opt.Cash <= 0 {
 			p.opt.Cash = 100000
@@ -415,7 +412,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 		legRet[li], legClose[li] = r, c
 	}
 
-	// 固定 / 分滑块逆波动 / 全池逆波动权重（逆波动用全样本波动率，属于静态配置，不构成前视）
+	// 基准权重（等权模式 1/N，其余全样本逆波动；属于静态基准配置，不构成前视）
 	baseW = pfBaseWeights(cfg, legs, legRet)
 
 	// 混合持有基准：起始按 baseW 出资，每腿一直拿着自己的 ETF。
@@ -444,6 +441,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 
 	curDate := ""
 	regimeCfg := cfg.Regime
+	peakNAV := cash
 
 	for i := 0; i < n; i++ {
 		d := dates[i]
@@ -488,12 +486,49 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 
 		// 目标权重：用第 i-1 根的卫星信号（lag=1），最多同时持有 MaxHoldings 条腿。
 		// 有信号的腿超过上限时，按过去 RankN 日动量取最强的前 K 条；其余空仓（现金）。
-		core := cfg.CoreFraction
-		if core < 0 {
-			core = 0
+		rankN := cfg.RankN
+		if rankN <= 0 {
+			rankN = 20
 		}
-		if core > 1 {
-			core = 1
+		mom := make([]float64, len(legs))
+		rvol := make([]float64, len(legs))
+		for li, p := range legs {
+			if i == 0 {
+				rvol[li] = 0.2
+				continue
+			}
+			if j := i - 1 - rankN; j >= 0 && p.bars[j].Close > 0 {
+				mom[li] = p.bars[i-1].Close/p.bars[j].Close - 1
+			} else if p.bars[0].Close > 0 {
+				mom[li] = p.bars[i-1].Close/p.bars[0].Close - 1
+			}
+			v := 0.2
+			if i >= 21 {
+				mean, cnt := 0.0, 0
+				for j := i - 20; j < i; j++ {
+					if j > 0 {
+						mean += legRet[li][j]
+						cnt++
+					}
+				}
+				if cnt >= 10 {
+					mean /= float64(cnt)
+					ss := 0.0
+					for j := i - 20; j < i; j++ {
+						if j > 0 {
+							d := legRet[li][j] - mean
+							ss += d * d
+						}
+					}
+					if ss > 0 {
+						v = math.Sqrt(ss/float64(cnt-1)) * math.Sqrt(244)
+					}
+				}
+			}
+			if v <= 0 {
+				v = 0.2
+			}
+			rvol[li] = v
 		}
 		active := make([]bool, len(legs))
 		activeCount := 0
@@ -503,44 +538,154 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 				activeCount++
 			}
 		}
+		scoreOf := func(li int) float64 {
+			if cfg.RankMode == "riskadj" {
+				return mom[li] / rvol[li]
+			}
+			return mom[li]
+		}
 		if cfg.MaxHoldings > 0 && activeCount > cfg.MaxHoldings {
-			rankN := cfg.RankN
-			if rankN <= 0 {
-				rankN = 20
-			}
-			type cand struct {
-				li    int
-				score float64
-			}
-			cands := make([]cand, 0, activeCount)
-			for li, p := range legs {
-				if !active[li] {
-					continue
+			cands := make([]int, 0, activeCount)
+			for li := range legs {
+				if active[li] {
+					cands = append(cands, li)
 				}
-				score := 0.0
-				if j := i - 1 - rankN; j >= 0 && p.bars[j].Close > 0 {
-					score = p.bars[i-1].Close/p.bars[j].Close - 1
-				} else if p.bars[0].Close > 0 {
-					score = p.bars[i-1].Close/p.bars[0].Close - 1
-				}
-				cands = append(cands, cand{li: li, score: score})
 			}
 			sort.SliceStable(cands, func(a, b int) bool {
-				if cands[a].score != cands[b].score {
-					return cands[a].score > cands[b].score
+				sa, sb := scoreOf(cands[a]), scoreOf(cands[b])
+				if sa != sb {
+					return sa > sb
 				}
-				return legs[cands[a].li].code < legs[cands[b].li].code
+				return legs[cands[a]].code < legs[cands[b]].code
 			})
 			for k := cfg.MaxHoldings; k < len(cands); k++ {
-				active[cands[k].li] = false
+				active[cands[k]] = false
 			}
 		}
-		selBaseSum := 0.0
-		selSleeve := map[string]float64{}
-		for li, p := range legs {
+		sel := make([]int, 0, len(legs))
+		for li := range legs {
 			if active[li] {
-				selBaseSum += baseW[li]
-				selSleeve[p.sleeve] += baseW[li]
+				sel = append(sel, li)
+			}
+		}
+		wSel := make([]float64, len(legs))
+		if len(sel) > 0 {
+			mode := cfg.WeightMode
+			if mode == "" {
+				mode = "equal"
+			}
+			switch mode {
+			case "invvol":
+				for _, li := range sel {
+					wSel[li] = baseW[li]
+				}
+			case "mom":
+				sum := 0.0
+				for _, li := range sel {
+					if mom[li] > 0 {
+						wSel[li] = mom[li]
+						sum += wSel[li]
+					}
+				}
+				if sum <= 0 {
+					for _, li := range sel {
+						wSel[li] = 1
+					}
+				}
+			case "momvol":
+				sum := 0.0
+				for _, li := range sel {
+					if mom[li] > 0 {
+						wSel[li] = mom[li] / rvol[li]
+						sum += wSel[li]
+					}
+				}
+				if sum <= 0 {
+					for _, li := range sel {
+						wSel[li] = 1 / rvol[li]
+					}
+				}
+			case "rvol":
+				for _, li := range sel {
+					wSel[li] = 1 / rvol[li]
+				}
+			case "rank":
+				order := append([]int(nil), sel...)
+				sort.SliceStable(order, func(a, b int) bool {
+					sa, sb := scoreOf(order[a]), scoreOf(order[b])
+					if sa != sb {
+						return sa > sb
+					}
+					return legs[order[a]].code < legs[order[b]].code
+				})
+				for k, li := range order {
+					wSel[li] = float64(len(order) - k)
+				}
+			default: // equal
+				for _, li := range sel {
+					wSel[li] = 1
+				}
+			}
+			if cfg.RenormHoldings {
+				sum := 0.0
+				for _, li := range sel {
+					sum += wSel[li]
+				}
+				if sum > 0 {
+					for _, li := range sel {
+						wSel[li] /= sum
+					}
+				}
+			}
+		}
+		if capW := cfg.MaxLegWeight; capW > 0 && capW < 1 {
+			for iter := 0; iter < len(sel); iter++ {
+				over := 0.0
+				for _, li := range sel {
+					if wSel[li] > capW {
+						over += wSel[li] - capW
+						wSel[li] = capW
+					}
+				}
+				if over <= 1e-12 {
+					break
+				}
+				sumFree := 0.0
+				for _, li := range sel {
+					if wSel[li] < capW-1e-12 {
+						sumFree += wSel[li]
+					}
+				}
+				if sumFree <= 0 {
+					break
+				}
+				for _, li := range sel {
+					if wSel[li] < capW-1e-12 {
+						wSel[li] += over * wSel[li] / sumFree
+					}
+				}
+			}
+		}
+		ddScale := 1.0
+		if cfg.DDStart > 0 && i > 0 && peakNAV > 0 {
+			dd := nav[i-1]/peakNAV - 1
+			if dd < -cfg.DDStart {
+				full := cfg.DDFull
+				if full <= cfg.DDStart {
+					full = cfg.DDStart * 2
+				}
+				floor := cfg.DDFloor
+				if floor <= 0 {
+					floor = 0.2
+				}
+				if floor > 1 {
+					floor = 1
+				}
+				if dd >= -full {
+					ddScale = 1 - (1-floor)*((-dd-cfg.DDStart)/(full-cfg.DDStart))
+				} else {
+					ddScale = floor
+				}
 			}
 		}
 		tgt := make([]float64, len(legs))
@@ -548,22 +693,8 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			if !active[li] {
 				continue
 			}
-			w := baseW[li]
-			if cfg.RenormHoldings {
-				if len(cfg.SleeveBudget) > 0 && p.sleeve != "" {
-					// 滑块内归一：选中腿仍按滑块预算（主攻 70% / 分散 30%）分配；
-					// 某个滑块当天没有命中的腿，则该滑块预算留现金，不挪给另一个滑块。
-					if sb := cfg.SleeveBudget[p.sleeve]; sb > 0 && selSleeve[p.sleeve] > 0 {
-						w = sb * baseW[li] / selSleeve[p.sleeve]
-					} else {
-						w = 0
-					}
-				} else if selBaseSum > 0 {
-					w /= selBaseSum
-				}
-			}
 			s := p.sig[i-1]
-			tgt[li] = w * (core + (1-core)*s) * budget * scale
+			tgt[li] = wSel[li] * s * budget * scale * ddScale
 		}
 		weights[i] = append([]float64(nil), tgt...)
 
@@ -660,6 +791,9 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			eq += float64(shares[li]) * p.bars[i].Close
 		}
 		nav[i] = eq
+		if nav[i] > peakNAV {
+			peakNAV = nav[i]
+		}
 		beq := 0.0
 		for li := range legs {
 			beq += benchUnits[li] * legClose[li][i]
@@ -669,28 +803,16 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 	return nav, bench, weights, states, trades, baseW
 }
 
-// pfBaseWeights 计算每条腿的基准资金权重（Layer 4 的风险预算分配）。
-//
-// 优先级：StaticWeight（固定 BaseWeight）> SleeveBudget（分滑块逆波动）> 全池逆波动。
+// pfBaseWeights 计算基准权重（Layer 4 的基准混合持有）：等权模式用 1/N，其余用全样本逆波动。
 func pfBaseWeights(cfg PortfolioConfig, legs []*pfLegData, legRet [][]float64) []float64 {
 	n := len(legs)
 	baseW := make([]float64, n)
-	if cfg.StaticWeight {
-		sum := 0.0
-		for i, p := range legs {
-			w := p.base
-			if w <= 0 {
-				w = 1 / float64(n)
-			}
-			baseW[i] = w
-			sum += w
-		}
+	if cfg.WeightMode == "equal" {
 		for i := range baseW {
-			baseW[i] /= sum
+			baseW[i] = 1 / float64(n)
 		}
 		return baseW
 	}
-	// 每条腿的年化波动率（全样本，静态配置）
 	vols := make([]float64, n)
 	for li := range legs {
 		ss, cnt := 0.0, 0
@@ -706,28 +828,6 @@ func pfBaseWeights(cfg PortfolioConfig, legs []*pfLegData, legRet [][]float64) [
 			v = 0.2
 		}
 		vols[li] = v
-	}
-	// 分滑块：组间按 SleeveBudget 切分，组内按 1/σ 归一
-	if len(cfg.SleeveBudget) > 0 {
-		ok := true
-		for _, p := range legs {
-			if _, found := cfg.SleeveBudget[p.sleeve]; !found {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			sumInv := map[string]float64{}
-			for li, p := range legs {
-				sumInv[p.sleeve] += 1 / vols[li]
-			}
-			for li, p := range legs {
-				if s := sumInv[p.sleeve]; s > 0 {
-					baseW[li] = cfg.SleeveBudget[p.sleeve] * (1 / vols[li]) / s
-				}
-			}
-			return baseW
-		}
 	}
 	sum := 0.0
 	for li := range legs {
@@ -794,7 +894,7 @@ func volOf(rets []float64) float64 {
 	return math.Sqrt(ss/float64(len(rets)-1)) * math.Sqrt(244)
 }
 
-// RunPortfolio 运行四层框架的组合回测。
+// RunPortfolio 运行组合回测。
 func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	if err := cfg.Regime.Validate(); err != nil {
 		return nil, err
@@ -815,7 +915,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			p.opt.MinCommission *= cfg.CostMult
 		}
 	}
-	nav, bench, weights, states, _, baseW := pfSimulate(cfg, legs, dates)
+	nav, bench, weights, states, _, _ := pfSimulate(cfg, legs, dates)
 
 	res := &Result{Dates: dates, NAV: nav, BenchNAV: bench}
 	m := ComputeMetrics(res, cfg.Cash)
@@ -824,7 +924,8 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	out := &PortfolioResult{
 		Start: dates[0], End: dates[len(dates)-1], Days: len(dates),
 		Metrics: m, Yearly: ys, StateSeries: states,
-		VolTarget: cfg.VolTarget,
+		VolTarget: cfg.VolTarget, UseRegime: cfg.UseRegime,
+		WeightMode: cfg.WeightMode, RankMode: cfg.RankMode, RankN: cfg.RankN,
 	}
 	out.State = states[len(states)-1]
 	out.StateText = out.State.Text()
@@ -855,11 +956,14 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	// 单腿结果
 	for li, p := range legs {
 		lg := PortfolioLegResult{
-			Code: p.code, Name: p.name, Sleeve: p.sleeve, Weight: baseW[li],
+			Code: p.code, Name: p.name,
 			Signal: p.sig[len(p.sig)-1],
 			Close:  p.bars[len(p.bars)-1].Close, Date: dates[len(dates)-1],
 		}
-		// 腿的独立绩效（自己的卫星信号，1 倍资金）
+		if n := len(weights); n > 0 {
+			lg.Weight = weights[n-1][li]
+		}
+		// 腿的独立绩效（自己的策略信号，1 倍资金）
 		legRes := RunBars(p.bars, p.sig, p.opt)
 		lg.Total = ComputeMetrics(legRes, p.opt.Cash).Total
 		lg.BenchTotal = ComputeMetrics(legRes, p.opt.Cash).BenchTotal

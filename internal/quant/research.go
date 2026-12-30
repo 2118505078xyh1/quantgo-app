@@ -105,7 +105,7 @@ func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short stri
 			"MACD0 + 波动率闸门", "MACD0+波动率", w, err
 	case "hold":
 		// 长期持有：该标的的择时在 2020 起全样本里都跑输持有，
-		// 不做择时，只作为组合的分散腿（由组合层状态预算与波动目标控风险）。
+		// 不做择时，只作为长期持有腿（组合层按信号参与选强）。
 		w = make([]float64, len(bars))
 		for i := range w {
 			w[i] = 1

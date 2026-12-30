@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuantGo · 多资产 ETF 量化看板</title>
-<meta name="description" content="多资产 ETF 量化研究看板：纳指、白酒、黄金、白银、原油、豆粕、标普、富时A50、德国、日经、恒生、中证A100、红利低波，各自策略 vs 持有 + 四层组合框架。">
+<meta name="description" content="多资产 ETF 量化研究看板：纳指、白酒、黄金、白银、原油、豆粕、标普、富时A50、德国、日经、恒生、中证A100、红利低波，各自策略 vs 持有 + 组合层（最多 5 只等权选强）。">
 <meta name="theme-color" content="#0b1020">
 <meta property="og:title" content="QuantGo · 多资产 ETF 量化看板">
 <meta property="og:description" content="13 只 ETF 各自最强策略 + 最多同时持有 5 只的组合框架，浏览器直连新浪实时计算。">
@@ -92,7 +92,7 @@ th{color:var(--muted);font-weight:600}
 <footer class="foot">
   <div>2020-01-02 起 · 前复权 · 含成本 · 直连新浪实时计算（离线退回快照）· 仅供研究，不构成投资建议。</div>
   <details class="foot-details"><summary>口径与复权说明</summary>
-    <div>策略由全网格搜索按邻域稳健门槛选出；组合层最多持有 5 只（20 日动量选强），状态层 100%/100%/70%，波动目标 25%。</div>
+    <div>每只 ETF 的策略由全网格搜索按邻域稳健门槛选出；组合层在信号为 1 的 ETF 里按 20 日风险调整动量取前 5 只等权持有，可空仓。</div>
     <div>成本：佣金 0.025%（最低 5 元、免印花税）、滑点 0.025%、冲击 0.1、整手 100 股、±10% 涨跌停、量限 10%。复权因子来自新浪 hfq.js：513100 2022-01-14 前 ×0.2；512690 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红；513500 2022-03-30 前 ×0.5；512890 2021-10-25 前 ×0.5；512910 三次分红按除息收盘折算。A 股无小麦期货 ETF，以豆粕替代。</div>
   </details>
 </footer>
@@ -191,24 +191,28 @@ function tbl(headers, rows) {
 
 function renderPortfolio(p) {
   if (!p || p.error) {
-    return '<section class="card pf"><div class="pfhead"><div class="pfname">组合层 · 四层框架</div></div><div class="err">组合数据错误：' + (p && p.error ? p.error : '未知') + '</div></section>';
+    return '<section class="card pf"><div class="pfhead"><div class="pfname">组合 · 13 只 ETF 各自信号</div></div><div class="err">组合数据错误：' + (p && p.error ? p.error : '未知') + '</div></section>';
   }
   var m = p.metrics || {};
+  var useRegime = !!p.use_regime;
   var st = p.state || 'neutral';
   var stText = p.state_text || '中性';
   var stCls = st === 'attack' ? 'st-attack' : (st === 'defense' ? 'st-defense' : 'st-neutral');
+  var benchText = p.weight_mode === 'equal' ? '等权持有全部 13 只 ETF' : '按基准权重持有全部 ETF';
+  var ruleText = (p.weight_mode === 'equal' ? '等权' : p.weight_mode === 'invvol' ? '逆波动' : p.weight_mode === 'rvol' ? '近 20 日逆波动' : (p.weight_mode || '等权')) +
+    ' · ' + ((p.rank_mode === 'riskadj') ? '20 日风险调整动量选强' : '20 日动量选强');
   var s = '<section class="card pf" id="card-portfolio">';
   s += '<div class="pfhead">';
-  s += '<div class="pfname">组合层 · 四层框架</div>';
-  s += '<span class="pfbadge ' + stCls + '">状态灯：' + stText + '</span>';
+  s += '<div class="pfname">组合 · 13 只 ETF 各自信号</div>';
+  if (useRegime) s += '<span class="pfbadge ' + stCls + '">状态灯：' + stText + '</span>';
   s += '<span class="pill">敞口 ' + pct(p.exposure) + '</span>';
   s += '<span class="pill">持仓 ' + (p.holdings || 0) + ' / ' + (p.max_holdings || '∞') + '</span>';
-  s += '<span class="pill">风险预算 ' + pct(p.budget) + '</span>';
+  if (useRegime) s += '<span class="pill">风险预算 ' + pct(p.budget) + '</span>';
+  if (p.vol_target > 0) s += '<span class="pill">波动目标 ' + pct(p.vol_target) + '</span>';
   s += '<span class="pill">平均两两相关 ' + num(p.correlation, 3) + '</span>';
-  s += '<span class="pill">波动目标 ' + pct(p.vol_target) + '</span>';
   s += '<span class="pill gold">年度胜率 ' + p.year_wins + '/' + p.year_total + '</span>';
   s += '</div>';
-  s += '<div class="muted" style="font-size:11px">区间 ' + p.start + ' ~ ' + p.end + '（' + p.days + ' 日）· 基准 = 按滑块资金权重一直持有全部 ETF 的混合持有 · 最多同时持有 5 只，可以空仓</div>';
+  s += '<div class="muted" style="font-size:11px">区间 ' + p.start + ' ~ ' + p.end + '（' + p.days + ' 日）· 基准 = ' + benchText + ' · 最多同时持有 ' + (p.max_holdings || '不限') + ' 只，' + ruleText + '，可空仓</div>';
   s += '<div class="tiles">';
   s += tile('组合总收益', pct(m.total), clsPct(m.total), false);
   s += tile('混合持有', pct(m.bench_total), clsPct(m.bench_total), false);
@@ -220,31 +224,33 @@ function renderPortfolio(p) {
   s += tile('OOS（2024-2026）', pct(p.oos && p.oos.total) + ' / ' + pct(p.oos && p.oos.bench_total), clsPct(p.oos && p.oos.excess), true);
   s += tile('3 倍成本（压力）', pct(p.stress && p.stress.total) + ' / ' + pct(p.stress && p.stress.bench_total), clsPct(p.stress && p.stress.excess), true);
   s += '</div>';
-  // 资产腿表（全宽，默认折叠）
-  s += '<details class="pf-details"><summary>Layer 1/3 · 全部 13 条腿与策略（当前持仓 ' + (p.holdings || 0) + ' 只）</summary>';
+
+  // Layer 1：13 只 ETF 与各自信号（默认折叠）
+  s += '<details class="pf-details"><summary>Layer 1 · 13 只 ETF 与各自信号（当前持有 ' + (p.holdings || 0) + ' 只）</summary>';
   var legRows = (p.legs || []).map(function(l) {
     var sc = l.state === 'attack' ? 'st-attack' : (l.state === 'defense' ? 'st-defense' : 'st-neutral');
-    var sl = l.sleeve === 'core' ? '主攻' : '分散';
     return ['<b>' + l.code + '</b> ' + (l.name || '') + ' <span class="pfbadge ' + sc + '">' + (l.state_text || '') + '</span>',
-      sl, pct(l.weight), pct(l.signal), pct(l.vol),
+      pct(l.weight), pct(l.signal), pct(l.vol),
       '<span class="' + clsPct(l.total - l.bench_total) + '">' + pct(l.total) + ' vs ' + pct(l.bench_total) + '</span>'];
   });
-  s += tbl(['腿', '分组', '资金权重', '信号', '波动', '单腿策略 vs 持有'], legRows) + '</details>';
+  s += tbl(['标的（自身状态）', '当前权重', '信号', '波动', '单腿策略 vs 持有'], legRows) + '</details>';
+
   s += '<div class="pfcols">';
-  // 中：状态历史
-  s += '<div class="pfcol"><h4>Layer 2 · 状态灯历史 <span class="muted">最近 30 日</span></h4>';
-  var ss = p.state_series || [];
-  var tail = ss.slice(Math.max(0, ss.length - 30));
-  var line = '';
-  tail.forEach(function(x) {
-    var c = x === 'attack' ? '#23b26b' : (x === 'defense' ? '#ef5353' : '#f0b85c');
-    line += '<span style="display:inline-block;width:6px;height:14px;background:' + c + ';margin-right:1px;border-radius:1px"></span>';
-  });
-  s += '<div style="line-height:1">' + line + '</div>';
-  s += '<div class="muted" style="font-size:11px;margin-top:6px"><span style="color:#23b26b">■</span> 进攻 <span style="color:#f0b85c">■</span> 中性 <span style="color:#ef5353">■</span> 防御</div>';
-  s += '</div>';
-  // 右：最新目标权重（最新交易日，而不是月初那条）
-  s += '<div class="pfcol"><h4>Layer 4 · 最新目标权重 <span class="muted">' + (p.end || '') + '</span></h4>';
+  if (useRegime) {
+    s += '<div class="pfcol"><h4>状态灯历史 <span class="muted">最近 30 日</span></h4>';
+    var ss = p.state_series || [];
+    var tail = ss.slice(Math.max(0, ss.length - 30));
+    var line = '';
+    tail.forEach(function(x) {
+      var c = x === 'attack' ? '#23b26b' : (x === 'defense' ? '#ef5353' : '#f0b85c');
+      line += '<span style="display:inline-block;width:6px;height:14px;background:' + c + ';margin-right:1px;border-radius:1px"></span>';
+    });
+    s += '<div style="line-height:1">' + line + '</div>';
+    s += '<div class="muted" style="font-size:11px;margin-top:6px"><span style="color:#23b26b">■</span> 进攻 <span style="color:#f0b85c">■</span> 中性 <span style="color:#ef5353">■</span> 防御</div>';
+    s += '</div>';
+  }
+  // Layer 2：最新目标权重（最新交易日，而不是月初那条）
+  s += '<div class="pfcol"><h4>Layer 2 · 最新目标权重 <span class="muted">' + (p.end || '') + '</span></h4>';
   var lw = p.latest_weights || [];
   if (!lw.length) {
     var ws = p.weights || [];
@@ -261,7 +267,7 @@ function renderPortfolio(p) {
   var cash = Math.max(0, 1 - invested);
   s += '<div class="pfleg" style="border-top:1px solid #1b2740;margin-top:4px;padding-top:4px"><b>现金</b><span>' + pct(cash) + '</span></div>';
   s += '<div class="muted" style="font-size:11px;margin-top:4px">权重合计 ' + pct(invested) + ' + 现金 ' + pct(cash) + ' = 100%</div>';
-  s += '<div class="muted" style="font-size:11px;margin-top:4px">信号为 1 的腿按 20 日动量取前 5 条；各滑块内按选中腿逆波动分配（主攻 70% / 分散 30%，未命中的滑块预算留现金）</div>';
+  s += '<div class="muted" style="font-size:11px;margin-top:4px">13 只 ETF 各自出信号；信号为 1 的腿按 20 日风险调整动量取前 5 条，等权持有（每条 1/K），不足 5 条就只持这些，全无信号则空仓。</div>';
   s += '</div>';
   s += '</div>';
   // 曲线

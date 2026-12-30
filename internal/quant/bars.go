@@ -29,8 +29,6 @@ type Asset struct {
 	Strategy     string // "tread" / "macd0vol" / "macd0" / "ma" / "dualma" / "hold"
 	Actions      []Action
 	MinuteScales []int
-	// Sleeve 风险预算分组："core" 主攻腿 / "satellite" 分散腿。
-	Sleeve string
 	// 策略参数（nil = 用该策略默认值）；每只标的按网格搜索选定最强参数。
 	Tread  *TREADParams
 	MACD   *Params
@@ -79,13 +77,7 @@ func (a Asset) effectiveDualMA() DualMAParams {
 	return DefaultDualMA
 }
 
-// 风险预算分组（Layer 4 资金分配用）。
-const (
-	SleeveCore      = "core"
-	SleeveSatellite = "satellite"
-)
-
-// Assets 研究池：两条主攻腿（纳指、白酒）+ 十一条分散腿。
+// Assets 研究池：13 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
 //
 // 公司行为来自新浪 hfq.js（前复权 = 事件前价格乘以因子）：
 //   - 513100：2022-01-14 份额 1→5（拆分），此前 × 0.2；
@@ -101,13 +93,13 @@ const (
 var Assets = []Asset{
 	{
 		Code: "513100", Name: "纳指ETF国泰", Kind: "跨境ETF · T+0", Index: "纳斯达克100",
-		T1: false, Strategy: "tread", Sleeve: SleeveCore,
+		T1: false, Strategy: "tread",
 		Tread:   &TREADParams{EntryN: 15, TrailPct: 0.04, MaN: 50},
 		Actions: []Action{{Before: "2022-01-14", Factor: 0.2}},
 	},
 	{
 		Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
-		T1: true, Strategy: "macd0vol", Sleeve: SleeveCore,
+		T1: true, Strategy: "macd0vol",
 		MACD: &Params{Fast: 5, Slow: 20, Signal: 5},
 		Vol:  &VolFilter{N: 20, MaxVol: 0.32},
 		Actions: []Action{
@@ -118,52 +110,52 @@ var Assets = []Asset{
 	},
 	{
 		Code: "518880", Name: "黄金ETF华安", Kind: "商品ETF · T+0", Index: "上海金",
-		T1: false, Strategy: "tread", Sleeve: SleeveSatellite,
+		T1: false, Strategy: "tread",
 		Tread: &TREADParams{EntryN: 8, TrailPct: 0.05, MaN: 50},
 	},
 	{
 		Code: "161226", Name: "国投白银LOF", Kind: "商品LOF · T+1", Index: "白银期货",
-		T1: true, Strategy: "tread", Sleeve: SleeveSatellite,
+		T1: true, Strategy: "tread",
 		Tread: &TREADParams{EntryN: 5, TrailPct: 0.06, MaN: 50},
 	},
 	{
 		Code: "501018", Name: "南方原油LOF", Kind: "商品LOF · T+1", Index: "国际原油",
-		T1: true, Strategy: "dualma", Sleeve: SleeveSatellite,
+		T1: true, Strategy: "dualma",
 		DualMA: &DualMAParams{Fast: 15, Slow: 18},
 	},
 	{
 		Code: "159985", Name: "豆粕ETF华夏", Kind: "商品ETF · T+0", Index: "豆粕期货（农产品替代）",
-		T1: false, Strategy: "hold", Sleeve: SleeveSatellite,
+		T1: false, Strategy: "hold",
 	},
 	{
 		Code: "513500", Name: "标普500ETF博时", Kind: "跨境ETF · T+0", Index: "标普500",
-		T1: false, Strategy: "tread", Sleeve: SleeveSatellite,
+		T1: false, Strategy: "tread",
 		Tread:   &TREADParams{EntryN: 12, TrailPct: 0.04, MaN: 0},
 		Actions: []Action{{Before: "2022-03-30", Factor: 0.5}},
 	},
 	{
 		Code: "512550", Name: "富时A50ETF嘉实", Kind: "股票型ETF · T+1", Index: "富时中国A50",
-		T1: true, Strategy: "tread", Sleeve: SleeveSatellite,
+		T1: true, Strategy: "tread",
 		Tread: &TREADParams{EntryN: 20, TrailPct: 0.03, MaN: 50},
 	},
 	{
 		Code: "513030", Name: "德国ETF华安", Kind: "跨境ETF · T+0", Index: "德国DAX",
-		T1: false, Strategy: "tread", Sleeve: SleeveSatellite,
+		T1: false, Strategy: "tread",
 		Tread: &TREADParams{EntryN: 5, TrailPct: 0.10, MaN: 0},
 	},
 	{
 		Code: "513520", Name: "日经ETF华夏", Kind: "跨境ETF · T+0", Index: "日经225",
-		T1: false, Strategy: "tread", Sleeve: SleeveSatellite,
+		T1: false, Strategy: "tread",
 		Tread: &TREADParams{EntryN: 6, TrailPct: 0.08, MaN: 0},
 	},
 	{
 		Code: "159920", Name: "恒生ETF华夏", Kind: "跨境ETF · T+0", Index: "恒生指数",
-		T1: false, Strategy: "ma", Sleeve: SleeveSatellite,
+		T1: false, Strategy: "ma",
 		MA: &MAParams{N: 180, Hyst: 0},
 	},
 	{
 		Code: "512910", Name: "A100ETF广发", Kind: "股票型ETF · T+1", Index: "中证A100",
-		T1: true, Strategy: "ma", Sleeve: SleeveSatellite,
+		T1: true, Strategy: "ma",
 		MA: &MAParams{N: 200, Hyst: 0.05},
 		Actions: []Action{
 			{Before: "2023-11-06", Factor: 1.018 / (1.018 + 0.0492)},
@@ -173,7 +165,7 @@ var Assets = []Asset{
 	},
 	{
 		Code: "512890", Name: "红利低波ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "中证红利低波动",
-		T1: true, Strategy: "hold", Sleeve: SleeveSatellite,
+		T1: true, Strategy: "hold",
 		Actions: []Action{{Before: "2021-10-25", Factor: 0.5}},
 	},
 }
