@@ -76,13 +76,57 @@ func FetchPortfolio(ctx context.Context) (PortfolioResult, error) {
 	return BuildPortfolioResult(raw), nil
 }
 
-// FetchRaw 抓研究池全部标的的日线（各 1970 根）与有分钟配置标的的 60/30 分钟线。
+// fetchHFQRetry 抓新浪 hfq.js（动态分红/拆分），失败重试 2 次；失败时由静态 Actions 兜底。
+func fetchHFQRetry(ctx context.Context, client *http.Client, sym string) ([]HFQEvent, error) {
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt) * 300 * time.Millisecond):
+			}
+		}
+		u := fmt.Sprintf("https://finance.sina.com.cn/realstock/company/%s/hfq.js", sym)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0")
+		req.Header.Set("Referer", "https://finance.sina.com.cn")
+		resp, err := client.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		evs, err := ParseHFQText(string(body))
+		if err == nil && len(evs) > 0 {
+			return evs, nil
+		}
+		if err != nil {
+			lastErr = err
+		} else {
+			lastErr = fmt.Errorf("hfq 无公司行为")
+		}
+	}
+	return nil, lastErr
+}
+
+// FetchRaw 抓研究池全部标的的日线（各 1970 根）、hfq 动态公司行为与分钟配置标的的 60/30 分钟线。
 func FetchRaw(ctx context.Context) (RawData, error) {
 	client := &http.Client{Timeout: 25 * time.Second}
 	raw := RawData{
 		FetchedAt: time.Now().Format("2006-01-02 15:04:05"),
 		Daily:     map[string][]Bar{},
 		Minute:    map[string]map[string][]Bar{},
+		HFQ:       map[string][]HFQEvent{},
 	}
 	for _, a := range Assets {
 		sym := Symbols[a.Code]
@@ -91,6 +135,9 @@ func FetchRaw(ctx context.Context) (RawData, error) {
 			return RawData{}, fmt.Errorf("%s 日线抓取失败：%w", a.Code, err)
 		}
 		raw.Daily[a.Code] = daily
+		if evs, herr := fetchHFQRetry(ctx, client, sym); herr == nil && len(evs) > 0 {
+			raw.HFQ[a.Code] = evs
+		}
 		for _, scale := range a.MinuteScales {
 			mb, err := fetchBarsRetry(ctx, client, sym, scale, 1970)
 			if err != nil {

@@ -173,7 +173,7 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 		out.Error = fmt.Sprintf("日线只有 %d 根，数据不足", len(dailyRaw))
 		return out
 	}
-	bars := AdjustDaily(dailyRaw, a.Actions)
+	bars := AdjustDaily(dailyRaw, AssetActions(a, raw))
 	closes := make([]float64, len(bars))
 	for i, b := range bars {
 		closes[i] = b.Close

@@ -33,13 +33,25 @@ type TradeLog struct {
 	Premium float64 `json:"premium,omitempty"`
 }
 
+// CorpLog 记录模拟盘持仓在除权除息日的公司行为入账（分红现金 / 份额折算）。
+type CorpLog struct {
+	Code         string  `json:"code"`
+	Date         string  `json:"date"`
+	DivPerShare  float64 `json:"div_per_share,omitempty"`
+	ShareMult    float64 `json:"share_mult,omitempty"`
+	Cash         float64 `json:"cash,omitempty"`
+	SharesBefore int     `json:"shares_before,omitempty"`
+	SharesAfter  int     `json:"shares_after,omitempty"`
+}
+
 type DayRecord struct {
-	Date     string             `json:"date"`
-	Equity   float64            `json:"equity"`
-	Cash     float64            `json:"cash"`
-	Drawdown float64            `json:"drawdown"`
-	Targets  map[string]float64 `json:"targets"`
-	Trades   []TradeLog         `json:"trades,omitempty"`
+	Date      string             `json:"date"`
+	Equity    float64            `json:"equity"`
+	Cash      float64            `json:"cash"`
+	Drawdown  float64            `json:"drawdown"`
+	Targets   map[string]float64 `json:"targets"`
+	Trades    []TradeLog         `json:"trades,omitempty"`
+	Corporate []CorpLog          `json:"corporate,omitempty"`
 }
 
 type Ledger struct {
@@ -104,12 +116,25 @@ func (m *market) bar(code, date string) (quant.Bar, int, bool) {
 }
 
 // targetWeights 用截至 date 的行情重算组合，返回下一交易日目标权重（code -> weight > 0）。
+// 传入 date 及之前的动态 hfq 事件，让新发生的分红/拆分也能自动进入信号计算。
 func targetWeights(raw quant.RawData, date string) (map[string]float64, error) {
-	tr := quant.RawData{FetchedAt: raw.FetchedAt, Daily: map[string][]quant.Bar{}, Minute: map[string]map[string][]quant.Bar{}}
+	tr := quant.RawData{
+		FetchedAt: raw.FetchedAt,
+		Daily:     map[string][]quant.Bar{},
+		Minute:    map[string]map[string][]quant.Bar{},
+		HFQ:       map[string][]quant.HFQEvent{},
+	}
 	for code, bars := range raw.Daily {
 		k := sort.Search(len(bars), func(i int) bool { return bars[i].Date > date })
 		if k > 0 {
 			tr.Daily[code] = bars[:k]
+		}
+	}
+	for code, evs := range raw.HFQ {
+		for _, e := range evs {
+			if e.Date <= date {
+				tr.HFQ[code] = append(tr.HFQ[code], e)
+			}
 		}
 	}
 	res, err := quant.BuildPortfolioWith(tr, quant.DefaultPortfolioConfig())
@@ -141,6 +166,71 @@ func premiumFilterCode(code string) bool {
 		return true
 	}
 	return false
+}
+
+// applyCorporateActions 把 (afterDate, uptoDate] 内的 hfq 事件落到账本：
+// 现金分红按持有份额入账，份额折算按倍数调整股数（四舍五入到整数股）。
+// 这样十大持仓里新发生的分红/拆分不会造成模拟盘净值出现假性缺口。
+func applyCorporateActions(l *Ledger, raw quant.RawData, afterDate, uptoDate string) []CorpLog {
+	if len(l.Positions) == 0 || len(raw.HFQ) == 0 {
+		return nil
+	}
+	var logs []CorpLog
+	codes := make([]string, 0, len(l.Positions))
+	for c := range l.Positions {
+		codes = append(codes, c)
+	}
+	sort.Strings(codes)
+	for _, code := range codes {
+		shares := l.Positions[code]
+		if shares <= 0 {
+			continue
+		}
+		evs := raw.HFQ[code]
+		if len(evs) == 0 {
+			continue
+		}
+		prevS, prevU := 1.0, 0.0
+		for _, e := range evs {
+			sNew := e.S
+			if sNew <= 0 {
+				sNew = prevS
+			}
+			m := sNew / prevS
+			div := e.U - prevU
+			if div < 0 {
+				div = 0
+			}
+			prevS = sNew
+			if e.U > prevU {
+				prevU = e.U
+			}
+			if e.Date <= afterDate || e.Date > uptoDate {
+				continue
+			}
+			if div <= 1e-12 && (m-1 < 1e-12 && m-1 > -1e-12) {
+				continue
+			}
+			cl := CorpLog{Code: code, Date: e.Date, SharesBefore: shares}
+			if div > 0 {
+				cl.DivPerShare = div
+				cl.Cash = div * float64(shares)
+				l.Cash += cl.Cash
+			}
+			if m > 0 && (m-1 > 1e-12 || m-1 < -1e-12) {
+				cl.ShareMult = m
+				newShares := int(float64(shares)*m + 0.5)
+				if newShares < 0 {
+					newShares = 0
+				}
+				l.Positions[code] = newShares
+				shares = newShares
+			}
+			cl.SharesAfter = shares
+			logs = append(logs, cl)
+		}
+	}
+	return logs
 }
 
 func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.PriceQuote, maxPremium float64) []TradeLog {
@@ -337,6 +427,7 @@ func main() {
 	}
 
 	var processDates []string
+	changed := false
 	if l.LastDate == "" {
 		// 初始化：从最新收盘开始，等下一个交易日开盘建仓
 		latest := m.dates[len(m.dates)-1]
@@ -349,6 +440,7 @@ func main() {
 		l.PendingTargets = tw
 		l.PeakEquity = l.Cash
 		l.History = append(l.History, DayRecord{Date: latest, Equity: l.Cash, Cash: l.Cash, Drawdown: 0, Targets: tw})
+		changed = true
 		fmt.Printf("已初始化模拟盘：基准日 %s（%s 收盘生成目标权重，下一交易日开盘执行）\n", latest, latest)
 	} else {
 		start := sort.SearchStrings(m.dates, l.LastDate)
@@ -358,9 +450,12 @@ func main() {
 		processDates = m.dates[start:]
 		if len(processDates) == 0 {
 			fmt.Printf("账本已是最新（%s），无新交易日需要处理。\n", l.LastDate)
+		} else {
+			changed = true
 		}
 	}
 	for _, d := range processDates {
+		corp := applyCorporateActions(l, raw, l.LastDate, d)
 		trades := executeTargets(l, m, d, quotes, *maxPremium)
 		eq := markToClose(l, m, d)
 		if eq > l.PeakEquity {
@@ -377,14 +472,19 @@ func main() {
 		}
 		l.LastDate = d
 		l.PendingTargets = tw
-		l.History = append(l.History, DayRecord{Date: d, Equity: eq, Cash: l.Cash, Drawdown: dd, Targets: tw, Trades: trades})
+		l.History = append(l.History, DayRecord{Date: d, Equity: eq, Cash: l.Cash, Drawdown: dd, Targets: tw, Trades: trades, Corporate: corp})
+		for _, c := range corp {
+			fmt.Printf("%s 公司行为 %s：分红 %.4f/股 入账 %.2f 元，份额 ×%.4f（%d → %d 股）\n", d, c.Code, c.DivPerShare, c.Cash, c.ShareMult, c.SharesBefore, c.SharesAfter)
+		}
 		if len(trades) > 0 {
 			fmt.Printf("%s 成交/提示 %d 条，收盘总资产 %.2f（回撤 %.2f%%）\n", d, len(trades), eq, dd*100)
 		}
 	}
-	if err := saveLedger(*ledgerPath, l); err != nil {
-		fmt.Fprintln(os.Stderr, "保存账本失败：", err)
-		os.Exit(1)
+	if changed {
+		if err := saveLedger(*ledgerPath, l); err != nil {
+			fmt.Fprintln(os.Stderr, "保存账本失败：", err)
+			os.Exit(1)
+		}
 	}
 	printStatus(l, m, quotes, *maxPremium)
 }

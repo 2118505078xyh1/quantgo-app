@@ -42,7 +42,7 @@ func BuildPortfolioWith(raw RawData, cfg PortfolioConfig) (*PortfolioResult, err
 		if len(dailyRaw) < 120 {
 			return nil, fmt.Errorf("%s 日线不足（%d 根）", a.Code, len(dailyRaw))
 		}
-		bars := AdjustDaily(dailyRaw, a.Actions)
+		bars := AdjustDaily(dailyRaw, AssetActions(a, raw))
 		closes := make([]float64, len(bars))
 		for i, b := range bars {
 			closes[i] = b.Close

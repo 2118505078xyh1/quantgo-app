@@ -147,7 +147,7 @@ func techKey(p quant.TechParams) string {
 
 func selectIS(raw quant.RawData, a quant.Asset) (cand, float64, string) {
 	daily := raw.Daily[a.Code]
-	fullBars := quant.AdjustDaily(daily, a.Actions)
+	fullBars := quant.AdjustDaily(daily, quant.AssetActions(a, raw))
 	fullCloses := make([]float64, len(fullBars))
 	for i, b := range fullBars {
 		fullCloses[i] = b.Close

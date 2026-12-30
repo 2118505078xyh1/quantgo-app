@@ -204,6 +204,8 @@ type RawData struct {
 	FetchedAt string                      `json:"fetched_at"`
 	Daily     map[string][]Bar            `json:"daily"`
 	Minute    map[string]map[string][]Bar `json:"minute"`
+	// HFQ 新浪 hfq.js 动态公司行为（每次抓取更新，优先于静态 Actions）。
+	HFQ map[string][]HFQEvent `json:"hfq,omitempty"`
 }
 
 type rawRow struct {

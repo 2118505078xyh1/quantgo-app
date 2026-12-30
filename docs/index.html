@@ -328,8 +328,14 @@ function renderPortfolio(p) {
 
 function renderPaper(pp) {
   if (!pp) return '';
+  var ledgerLine = '';
+  if (currentLedger && currentLedger.last_date) {
+    var hist = currentLedger.history || [];
+    var leq = hist.length ? hist[hist.length - 1].equity : currentLedger.cash;
+    ledgerLine = '<div class="muted" style="font-size:11px;margin-top:6px">持久化模拟盘账本：' + currentLedger.last_date + ' · 总资产 ' + num(leq, 2) + '（paper/ledger.json，每日自动提交）</div>';
+  }
   if (pp.status !== 'active') {
-    return '<section class="card pf" id="card-paper"><div class="pfhead"><div class="pfname">2027 纸面表现</div><span class="pill">自动记录</span></div><div class="muted" style="font-size:12px">' + (pp.message || '2027-01-01 起自动记录纸面表现（等待数据）') + '</div></section>';
+    return '<section class="card pf" id="card-paper"><div class="pfhead"><div class="pfname">2027 纸面表现</div><span class="pill">自动记录</span></div><div class="muted" style="font-size:12px">' + (pp.message || '2027-01-01 起自动记录纸面表现（等待数据）') + '</div>' + ledgerLine + '</section>';
   }
   var m = pp.metrics || {};
   var s = '<section class="card pf" id="card-paper"><div class="pfhead"><div class="pfname">2027 纸面表现</div><span class="pill gold">自动记录 · 固定策略</span>';
@@ -351,6 +357,7 @@ function renderPaper(pp) {
     var mrows = ms.slice().reverse().map(function(r) { return [r.month, pct(r.strategy), pct(r.bench), pct(r.excess)]; });
     s += '<details><summary>纸面月度明细</summary>' + tbl(['月份', '纸面', '基准', '超额'], mrows) + '</details>';
   }
+  s += ledgerLine;
   s += '</section>';
   return s;
 }
@@ -519,6 +526,7 @@ function drawAll(data) {
 }
 
 var currentQuotes = {};
+var currentLedger = null;
 var LIVE_ASSETS = [
   ['513100', 'sh513100'], ['512690', 'sh512690'], ['518880', 'sh518880'], ['161226', 'sz161226'],
   ['501018', 'sh501018'], ['159985', 'sz159985'], ['513500', 'sh513500'], ['510300', 'sh510300'],
@@ -676,16 +684,59 @@ function fetchTencentQuotes() {
   });
 }
 
+function fetchHFQ() {
+  return new Promise(function(resolve) {
+    var out = {};
+    var left = LIVE_ASSETS.length;
+    if (!left) { resolve(out); return; }
+    function oneDone() { left--; if (left <= 0) resolve(out); }
+    LIVE_ASSETS.forEach(function(p) {
+      var sym = p[1], code = p[0];
+      var s = document.createElement('script');
+      s.src = 'https://finance.sina.com.cn/realstock/company/' + sym + '/hfq.js?_=' + Date.now();
+      s.async = true;
+      var counted = false;
+      var timer = setTimeout(finish, 7000);
+      function finish() {
+        if (counted) return;
+        counted = true;
+        clearTimeout(timer);
+        if (s.parentNode) s.parentNode.removeChild(s);
+        oneDone();
+      }
+      s.onload = function() {
+        var obj = window[sym + 'hfq'];
+        if (obj && obj.data && obj.data.length) {
+          var evs = [];
+          obj.data.forEach(function(e) {
+            if (!e || !e.d || e.d === '1900-01-01') return;
+            evs.push({ d: e.d, s: parseFloat(e.s) || 0, u: parseFloat(e.u) || 0 });
+          });
+          if (evs.length) out[code] = evs;
+        }
+        try { delete window[sym + 'hfq']; } catch (e) { window[sym + 'hfq'] = undefined; }
+        finish();
+      };
+      s.onerror = finish;
+      document.head.appendChild(s);
+    });
+  });
+}
+
 function buildLiveSnapshot() {
   return Promise.all([
     ensureWasm(),
     fetchLiveRaw(),
-    fetchTencentQuotes().catch(function() { return {}; })
+    fetchTencentQuotes().catch(function() { return {}; }),
+    fetchHFQ().catch(function() { return {}; }),
+    fetch('paper_ledger.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
   ]).then(function(v) {
+    if (v[3] && Object.keys(v[3]).length) v[1].hfq = v[3];
     var out = window.quantBuildSnapshot(JSON.stringify(v[1]));
     var snap = JSON.parse(out);
     if (!snap || snap.error) throw new Error((snap && snap.error) || '实时计算失败');
     snap._quotes = v[2] || {};
+    snap._ledger = v[4] || null;
     return snap;
   });
 }
@@ -694,9 +745,12 @@ var CACHE_KEY = 'quantgo_live_snapshot_v1';
 var lastSig = null;
 
 function snapshotSig(data) {
+  var led = data._ledger || null;
   return JSON.stringify({
     a: (data.assets || []).map(function(a) { return [a.code, a.date, a.close, a.target]; }),
-    p: (data.portfolio && data.portfolio.latest_weights) || []
+    p: (data.portfolio && data.portfolio.latest_weights) || [],
+    pp: data.paper ? [data.paper.status, data.paper.end_date, data.paper.days] : null,
+    l: led ? [led.last_date, (led.history && led.history.length) || 0, led.cash] : null
   });
 }
 
@@ -739,6 +793,7 @@ function renderSnapshot(data, mode, manual, cached) {
   } else if (data.quotes && data.quotes.length) {
     data.quotes.forEach(function(q) { currentQuotes[q.code] = q; });
   }
+  currentLedger = data._ledger || null;
   // 保留展开的 details 与滚动位置
   var openKeys = [];
   if (hasCards) {
@@ -884,9 +939,13 @@ function loadLive(manual) {
 function loadSnapshot(manual, liveErr) {
   var btn = document.getElementById('btn-refresh');
   if (btn) btn.disabled = true;
-  fetch('snapshot.json?t=' + Date.now(), { cache: 'no-store' })
-    .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function(data) { renderSnapshot(data, 'snapshot', manual); })
+  Promise.all([
+    fetch('snapshot.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function(r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
+    fetch('paper_ledger.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; })
+  ])
+    .then(function(v) { var data = v[0]; data._ledger = v[1] || null; renderSnapshot(data, 'snapshot', manual); })
     .catch(function(err) {
       var msg = String(err) + (liveErr ? '；直连失败：' + String(liveErr) : '');
       document.getElementById('snap-time').textContent = '读取失败：' + msg + '（页面稍后自动重试）';

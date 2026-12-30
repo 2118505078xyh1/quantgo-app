@@ -70,7 +70,7 @@ func main() {
 			fmt.Printf("%s %s 数据不足（%d 根）\n", a.Code, a.Name, len(daily))
 			continue
 		}
-		bars := quant.AdjustDaily(daily, a.Actions)
+		bars := quant.AdjustDaily(daily, quant.AssetActions(a, raw))
 		closes := make([]float64, len(bars))
 		for i, b := range bars {
 			closes[i] = b.Close
@@ -87,7 +87,7 @@ func main() {
 		}
 		opt := quant.DefaultOptions(a.T1)
 		// 预热仍需完整历史：信号在完整序列上计算，回测只取 ResearchStart 之后。
-		fullBars := quant.AdjustDaily(daily, a.Actions)
+		fullBars := quant.AdjustDaily(daily, quant.AssetActions(a, raw))
 		fullCloses := make([]float64, len(fullBars))
 		for i, b := range fullBars {
 			fullCloses[i] = b.Close
