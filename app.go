@@ -195,7 +195,7 @@ func regimeColor(r quant.Regime) (bg, border, fg core.Color) {
 	}
 }
 
-// portfolioCard 组合卡片：13 只 ETF 各自信号、最多 5 只等权、指标与年度胜率表。
+// portfolioCard 组合卡片：13 只 ETF 各自信号、最多 5 只等权、指标与年度收益表。
 func portfolioCard(p quant.PortfolioResult) core.Node {
 	if p.Error != "" {
 		return core.View{
@@ -218,7 +218,6 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	headKids = append(headKids,
 		pill("敞口 "+pct(p.Exposure), cTile, cLine, cMuted),
 		pill("平均两两相关 "+num(p.Correlation, 3), cTile, cLine, cMuted),
-		pill(fmt.Sprintf("年度胜率 %d/%d", p.YearWins, p.YearTotal), core.RGB(0x332713), cGold, core.RGB(0xf5cd8e)),
 	)
 	if p.MaxHoldings > 0 {
 		headKids = append(headKids, pill(fmt.Sprintf("持仓 %d / %d", p.Holdings, p.MaxHoldings), cTile, cLine, cMuted))
@@ -293,21 +292,15 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 		stateDots = append(stateDots, core.View{Style: core.Style{Width: core.Pt(4), Height: core.Pt(12), Background: c}})
 	}
 
-	// 年度胜率表
-	yearNodes := []core.Node{tableRow([]cell{{"结果", 0}, {"组合", 0}, {"混合持有", 0}, {"超额", 0}}, []float32{0.7, 1.2, 1.2, 1.2}, true, 11)}
+	// 年度收益表
+	yearNodes := []core.Node{tableRow([]cell{{"年份", 0}, {"组合", 0}, {"混合持有", 0}, {"超额", 0}}, []float32{0.8, 1.2, 1.2, 1.2}, true, 11)}
 	for _, y := range p.Yearly {
-		mark := "输"
-		color := cGreen
-		if y.Strategy > y.Bench {
-			mark = "赢"
-			color = cRed
-		}
 		yearNodes = append(yearNodes, tableRow([]cell{
-			{mark, color},
+			{fmt.Sprintf("%d", y.Year), cMuted},
 			{pct(y.Strategy), pctColor(y.Strategy)},
 			{pct(y.Bench), pctColor(y.Bench)},
 			{pct(y.Excess), pctColor(y.Excess)},
-		}, []float32{0.7, 1.2, 1.2, 1.2}, false, 11))
+		}, []float32{0.8, 1.2, 1.2, 1.2}, false, 11))
 	}
 
 	cardChildren := []core.Node{
@@ -318,7 +311,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	if p.UseRegime {
 		cardChildren = append(cardChildren, section("状态灯历史（最近 30 日）", stateDots...))
 	}
-	cardChildren = append(cardChildren, section("Layer 2 · 等权 + 最多 5 只（下面是年度胜率表）", yearNodes...))
+	cardChildren = append(cardChildren, section("Layer 2 · 等权 + 最多 5 只（下面是年度收益表）", yearNodes...))
 	return core.View{
 		TestID: "card-portfolio",
 		Style: core.Style{

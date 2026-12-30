@@ -129,8 +129,8 @@ func printResult(title string, res *quant.PortfolioResult) {
 	m := res.Metrics
 	fmt.Printf("\n=== %s ===\n", title)
 	fmt.Printf("区间 %s ~ %s（%d 日）\n", res.Start, res.End, res.Days)
-	fmt.Printf("组合 %+8.2f%% vs 等权持有 %+8.2f%%  超额 %+8.2f%%  最大回撤 %.2f%% vs %.2f%%  夏普 %.2f vs %.2f  年度胜率 %d/%d\n",
-		m.Total*100, m.BenchTotal*100, m.Excess*100, m.MDD*100, m.BenchMDD*100, m.Sharpe, m.BenchSharpe, res.YearWins, res.YearTotal)
+	fmt.Printf("组合 %+8.2f%% vs 等权持有 %+8.2f%%  超额 %+8.2f%%  最大回撤 %.2f%% vs %.2f%%  夏普 %.2f vs %.2f  月度胜率 %d/%d\n",
+		m.Total*100, m.BenchTotal*100, m.Excess*100, m.MDD*100, m.BenchMDD*100, m.Sharpe, m.BenchSharpe, res.MonthWins, res.MonthTotal)
 	for _, y := range res.Yearly {
 		fmt.Printf("  %d: %+8.2f%% vs %+8.2f%%\n", y.Year, y.Strategy*100, y.Bench*100)
 	}

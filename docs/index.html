@@ -211,7 +211,6 @@ function renderPortfolio(p) {
   if (useRegime) s += '<span class="pill">风险预算 ' + pct(p.budget) + '</span>';
   if (p.vol_target > 0) s += '<span class="pill">波动目标 ' + pct(p.vol_target) + '</span>';
   s += '<span class="pill">平均两两相关 ' + num(p.correlation, 3) + '</span>';
-  s += '<span class="pill gold">年度胜率 ' + p.year_wins + '/' + p.year_total + '</span>';
   if (p.month_total > 0) {
     s += '<span class="pill">月度胜率 ' + num(p.month_wins / p.month_total * 100, 1) + '%</span>';
   }
@@ -278,15 +277,11 @@ function renderPortfolio(p) {
   if (p.curve && p.curve.dates && p.curve.dates.length) {
     s += '<div class="ct">组合净值 vs 混合持有（起点=1，含成本）</div><canvas class="lazy-canvas" id="cv-pf" style="height:200px"></canvas>';
   }
-  // 年度胜率表
+  // 年度收益表
   var ys = p.yearly || [];
   if (ys.length) {
-    var rows = ys.map(function(y) {
-      var w = y.strategy > y.bench;
-      return ['<span class="' + (w ? 'win' : 'lose') + '">' + (w ? '赢' : '输') + '</span>',
-        pct(y.strategy), pct(y.bench), pct(y.excess)];
-    });
-    s += '<details><summary>年度胜率表（组合 vs 混合持有）</summary>' + tbl(['结果', '组合', '混合持有', '超额'], rows) + '</details>';
+    var rows = ys.map(function(y) { return [y.year, pct(y.strategy), pct(y.bench), pct(y.excess)]; });
+    s += '<details><summary>年度收益（组合 vs 混合持有）</summary>' + tbl(['年份', '组合', '混合持有', '超额'], rows) + '</details>';
   }
   // 月度明细（新月份在上）
   var ms = p.monthly || [];

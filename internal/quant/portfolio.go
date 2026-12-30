@@ -198,8 +198,6 @@ type PortfolioResult struct {
 	RankMode      string                 `json:"rank_mode"`
 	RankN         int                    `json:"rank_n"`
 	Correlation   float64                `json:"correlation"`
-	YearWins      int                    `json:"year_wins"`
-	YearTotal     int                    `json:"year_total"`
 	MaxHoldings   int                    `json:"max_holdings"`
 	Holdings      int                    `json:"holdings"`
 	IS            Metrics                `json:"is"`
@@ -952,12 +950,6 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			if w > 0 {
 				out.Holdings++
 			}
-		}
-	}
-	for _, y := range ys {
-		out.YearTotal++
-		if y.Strategy > y.Bench {
-			out.YearWins++
 		}
 	}
 	out.MonthWins, out.MonthTotal, out.MonthPositive = MonthStats(months)

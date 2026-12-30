@@ -41,7 +41,7 @@ func testSnapshot() quant.Snapshot {
 			Start: "2024-01-01", End: "2026-12-28", Days: 3,
 			State: quant.RegimeAttack, StateText: "进攻", Budget: 1, Exposure: 1,
 			VolTarget: 0, UseRegime: false, WeightMode: "equal", RankMode: "riskadj", RankN: 20,
-			Correlation: 0.07, YearWins: 2, YearTotal: 3,
+			Correlation: 0.07,
 			Metrics: quant.Metrics{
 				Start: "2024-01-01", End: "2026-12-28", Days: 3,
 				Total: 0.3, BenchTotal: 0.1, Excess: 0.2, CAGR: 0.08, BenchCAGR: 0.03,
@@ -82,7 +82,6 @@ func TestPortfolioCardRenders(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node { return rootWithLoader(cx, loader) })
 	app.WaitFor("id:card-portfolio", 5*time.Second)
 	app.Find("id:card-portfolio")
-	app.Find("text:/年度胜率 2/3/")
 	app.Find("text:/组合总收益/")
 	app.Find("text:/Layer 1 · 13 只 ETF/")
 }
