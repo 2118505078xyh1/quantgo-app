@@ -851,46 +851,70 @@ func cciSeries(bars []Bar, n int) []float64 {
 	return out
 }
 
-// techNeighbors 为页面参数稳健性表生成近似邻域（窗口加减）。
-func techNeighbors(p TechParams) []TechParams {
+// TechNeighbors 返回同规则、只改动一个参数的最邻近候选（下一档/上一档），
+// 与 TechGrid 的网格严格对齐；用于页面参数稳健性与 walk-forward 邻域门槛。
+func TechNeighbors(p TechParams) []TechParams {
+	all := TechGrid()
 	out := []TechParams{p}
-	addA := func(a int) {
-		if a >= 2 {
-			q := p
-			q.A = a
-			out = append(out, q)
+	// 每个维度找最近的下档与上档（其余维度必须相等）
+	best := func(getCur func(q TechParams) float64, sameOthers func(q TechParams) bool) (lo, hi *TechParams) {
+		cur := getCur(p)
+		for i := range all {
+			q := all[i]
+			if q.Rule != p.Rule || !sameOthers(q) {
+				continue
+			}
+			v := getCur(q)
+			if v == cur {
+				continue
+			}
+			if v < cur {
+				if lo == nil || v > getCur(*lo) {
+					qq := q
+					lo = &qq
+				}
+			} else {
+				if hi == nil || v < getCur(*hi) {
+					qq := q
+					hi = &qq
+				}
+			}
+		}
+		return
+	}
+	addBest := func(lo, hi *TechParams) {
+		if lo != nil {
+			out = append(out, *lo)
+		}
+		if hi != nil {
+			out = append(out, *hi)
 		}
 	}
-	addB := func(b int) {
-		if b >= 2 {
-			q := p
-			q.B = b
-			out = append(out, q)
-		}
+	getA := func(q TechParams) float64 { return float64(q.A) }
+	getB := func(q TechParams) float64 { return float64(q.B) }
+	getC := func(q TechParams) float64 { return q.C }
+	getD := func(q TechParams) float64 { return q.D }
+	eqB := func(q TechParams) bool { return q.B == p.B }
+	eqA := func(q TechParams) bool { return q.A == p.A }
+	eqC := func(q TechParams) bool { return math.Abs(q.C-p.C) < 1e-9 }
+	eqD := func(q TechParams) bool { return math.Abs(q.D-p.D) < 1e-9 }
+	// A：B/C/D 相同
+	lo, hi := best(getA, func(q TechParams) bool { return eqB(q) && eqC(q) && eqD(q) })
+	addBest(lo, hi)
+	// B：A/C/D 相同
+	if p.B != 0 {
+		lo, hi = best(getB, func(q TechParams) bool { return eqA(q) && eqC(q) && eqD(q) })
+		addBest(lo, hi)
 	}
-	addA(p.A * 2)
-	addA(maxInt(2, p.A/2))
-	if p.B >= 2 {
-		addB(p.B + 5)
-		addB(maxInt(2, p.B-5))
+	// C：A/B/D 相同
+	if p.C != 0 {
+		lo, hi = best(getC, func(q TechParams) bool { return eqA(q) && eqB(q) && eqD(q) })
+		addBest(lo, hi)
 	}
-	if p.C != 0 && (p.Rule == "boll_break" || p.Rule == "boll_mr" || p.Rule == "supertrend" || p.Rule == "atr") {
-		q := p
-		q.C = p.C * 0.8
-		out = append(out, q)
-		q2 := p
-		q2.C = p.C * 1.2
-		out = append(out, q2)
-	}
-	if p.Rule == "rsi" || p.Rule == "wr" || p.Rule == "cci" {
-		q := p
-		q.C, q.D = p.C*0.9, p.D*1.1
-		out = append(out, q)
-	}
-	if p.Rule == "cci_trend" || p.Rule == "rsi_trend" || p.Rule == "dmi" {
-		q := p
-		q.C = p.C * 0.8
-		out = append(out, q)
+	// D：A/B/C 相同
+	if p.D != 0 {
+		lo, hi = best(getD, func(q TechParams) bool { return eqA(q) && eqB(q) && eqC(q) })
+		addBest(lo, hi)
 	}
 	return out
 }
@@ -990,6 +1014,3 @@ func TechGrid() []TechParams {
 	}
 	return out
 }
-
-// TechNeighbors 页面/研究用的近似邻域。
-func TechNeighbors(p TechParams) []TechParams { return techNeighbors(p) }

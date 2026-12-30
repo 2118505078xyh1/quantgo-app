@@ -83,5 +83,5 @@ func TestPortfolioCardRenders(t *testing.T) {
 	app.WaitFor("id:card-portfolio", 5*time.Second)
 	app.Find("id:card-portfolio")
 	app.Find("text:/Layer 2 · 等权/")
-	app.Find("text:/Layer 1 · 13 只 ETF 与各自信号/")
+	app.Find("text:/Layer 1 · 全部标的与信号/")
 }

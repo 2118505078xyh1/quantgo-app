@@ -1,4 +1,4 @@
-// Command QuantGo 是 13 只 ETF 研究池（各自信号 + 组合层选强等权）的 NSGo 原生 App（旧版，已暂停发版）：
+// Command QuantGo 是多资产 ETF 研究池（各自信号 + 组合层选强等权）的 NSGo 原生 App（旧版，已暂停发版）：
 // 自动更新行情、策略 vs 基准、分年度/参数稳健性/分钟执行校验。
 //
 //go:generate go run ./cmd/genicon
@@ -97,7 +97,7 @@ func rootWithLoader(cx *core.Scope, loader func(context.Context) (quant.Snapshot
 		Children: []core.Node{
 			core.View{Style: core.Style{FlexGrow: 1, Gap: 2}, Children: []core.Node{
 				core.Text{Content: "QuantGo", Style: core.Style{FontSize: 20, FontWeight: core.FontWeightBold, Color: cText}},
-				core.Text{Content: "13 只 ETF 研究池 · 各自信号 · 组合最多持有 5 只等权", Style: core.Style{FontSize: 11, Color: cMuted}},
+				core.Text{Content: "多资产 ETF 研究池 · 各自信号 · 组合等权", Style: core.Style{FontSize: 11, Color: cMuted}},
 			}},
 			ui.Button{
 				TextFunc: func() string {
@@ -156,7 +156,7 @@ func bodyFor(snap quant.Snapshot, refresh func()) core.Node {
 		children = append(children, assetCard(a))
 	}
 	children = append(children, core.Text{
-		Content: "13 只 ETF 研究池，统一从 2020-01-02 起算；ETF 成本、±10% 涨跌停、量限 10%、T+1/T+0、前复权日线。仅用于量化研究，不构成投资建议。",
+		Content: "多资产 ETF 研究池，统一从 2020-01-02 起算；ETF 成本、±10% 涨跌停、量限 10%、T+1/T+0、前复权日线。仅用于量化研究，不构成投资建议。",
 		Style:   core.Style{FontSize: 11, Color: cMuted},
 	})
 	return core.View{Style: core.Style{Gap: 12}, Children: children}
@@ -202,14 +202,14 @@ func regimeColor(r quant.Regime) (bg, border, fg core.Color) {
 	}
 }
 
-// portfolioCard 组合卡片：13 只 ETF 各自信号、最多 5 只等权、指标与年度收益表。
+// portfolioCard 组合卡片：多资产各自信号、等权、指标与年度收益表。
 func portfolioCard(p quant.PortfolioResult) core.Node {
 	if p.Error != "" {
 		return core.View{
 			TestID: "card-portfolio",
 			Style:  core.Style{Background: cCard, BorderWidth: 1, BorderColor: cLine, CornerRadius: 12, Padding: core.All(12), Gap: 6},
 			Children: []core.Node{
-				core.Text{Content: "组合 · 13 只 ETF 各自信号", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
+				core.Text{Content: "组合", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
 				core.Text{Content: "组合数据错误：" + p.Error, Style: core.Style{FontSize: 12, Color: cRed}},
 			},
 		}
@@ -217,7 +217,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	m := p.Metrics
 	bg, border, fg := regimeColor(p.State)
 	headKids := []core.Node{
-		core.Text{Content: "组合 · 13 只 ETF 各自信号", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
+		core.Text{Content: "组合", Style: core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: cText}},
 	}
 	if p.UseRegime {
 		headKids = append(headKids, pill("状态灯："+p.StateText, bg, border, fg))
@@ -226,9 +226,6 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 		pill("敞口 "+pct(p.Exposure), cTile, cLine, cMuted),
 		pill("平均两两相关 "+num(p.Correlation, 3), cTile, cLine, cMuted),
 	)
-	if p.MaxHoldings > 0 {
-		headKids = append(headKids, pill(fmt.Sprintf("持仓 %d / %d", p.Holdings, p.MaxHoldings), cTile, cLine, cMuted))
-	}
 	if p.MonthTotal > 0 {
 		headKids = append(headKids, pill(fmt.Sprintf("月度胜率 %.1f%%", 100*float64(p.MonthWins)/float64(p.MonthTotal)), core.RGB(0x122a44), cBlue, core.RGB(0x9cc9ff)))
 	}
@@ -236,9 +233,9 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 		Style:    core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter, Wrap: core.Wrap},
 		Children: headKids,
 	}
-	benchText := "等权持有全部 13 只 ETF"
+	benchText := "等权持有全部标的"
 	if p.WeightMode != "equal" {
-		benchText = "按基准权重持有全部 ETF"
+		benchText = "按基准权重持有全部标的"
 	}
 	meta := core.Text{
 		Content: fmt.Sprintf("区间 %s ~ %s（%d 日）· 基准 = %s · 最多同时持有 5 只，等权，可空仓", p.Start, p.End, p.Days, benchText),
@@ -309,7 +306,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	cardChildren := []core.Node{
 		head, meta,
 		core.View{Style: core.Style{Gap: 6, Margin: core.Edges{Top: 4}}, Children: metricRows},
-		section("Layer 1 · 13 只 ETF 与各自信号", legNodes...),
+		section("Layer 1 · 全部标的与信号", legNodes...),
 	}
 	if p.UseRegime {
 		cardChildren = append(cardChildren, section("状态灯历史（最近 30 日）", stateDots...))

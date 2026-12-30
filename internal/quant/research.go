@@ -325,7 +325,7 @@ func buildNeighbors(a Asset, bars []Bar, closes []float64, opt Options, si int) 
 	case "tech":
 		base := a.effectiveTech()
 		seen := map[TechParams]bool{}
-		for _, p := range techNeighbors(base) {
+		for _, p := range TechNeighbors(base) {
 			if seen[p] {
 				continue
 			}
