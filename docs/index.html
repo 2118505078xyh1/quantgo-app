@@ -689,6 +689,29 @@ function sha256Hex(str) {
   });
 }
 
+function todayStr() {
+  var d = new Date();
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+}
+
+var PW_MAX_ATTEMPTS = 5;
+var PW_STORE_KEY = 'quantgo_pw_attempts';
+
+function pwAttemptsUsed() {
+  try {
+    var raw = localStorage.getItem(PW_STORE_KEY);
+    if (!raw) return 0;
+    var o = JSON.parse(raw);
+    if (!o || o.date !== todayStr()) return 0;
+    return Math.max(0, parseInt(o.count, 10) || 0);
+  } catch (e) { return 0; }
+}
+
+function pwSetAttempts(n) {
+  try { localStorage.setItem(PW_STORE_KEY, JSON.stringify({ date: todayStr(), count: n })); } catch (e) {}
+}
+
 function updateUnlockUI() {
   var box = document.getElementById('unlock-box');
   if (box) {
@@ -702,11 +725,16 @@ function updateUnlockUI() {
         if (lastData) renderSnapshot(lastData, lastMode, false, false);
       });
     } else {
-      box.innerHTML = '<input id="pw-input" type="password" placeholder="密码看详情" autocomplete="off"><button id="btn-unlock" type="button">解锁详情</button><span id="pw-msg" class="muted"></span>';
-      var bu = document.getElementById('btn-unlock');
-      if (bu) bu.addEventListener('click', tryUnlock);
-      var inp = document.getElementById('pw-input');
-      if (inp) inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') tryUnlock(); });
+      var left = PW_MAX_ATTEMPTS - pwAttemptsUsed();
+      if (left <= 0) {
+        box.innerHTML = '<span class="muted">今日密码尝试次数已用完（5/5），请明天再试</span>';
+      } else {
+        box.innerHTML = '<input id="pw-input" type="password" placeholder="密码看详情" autocomplete="off"><button id="btn-unlock" type="button">解锁详情</button><span id="pw-msg" class="muted">今日还可试 ' + left + ' 次</span>';
+        var bu = document.getElementById('btn-unlock');
+        if (bu) bu.addEventListener('click', tryUnlock);
+        var inp = document.getElementById('pw-input');
+        if (inp) inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') tryUnlock(); });
+      }
     }
   }
   document.querySelectorAll('.protected').forEach(function(el) { el.style.display = detailUnlocked ? '' : 'none'; });
@@ -716,14 +744,22 @@ function tryUnlock() {
   var inp = document.getElementById('pw-input');
   var msg = document.getElementById('pw-msg');
   if (!inp || detailUnlocked) return;
+  var used = pwAttemptsUsed();
+  if (used >= PW_MAX_ATTEMPTS) { updateUnlockUI(); return; }
   if (!(window.crypto && crypto.subtle)) { if (msg) msg.textContent = '当前环境不支持密码校验'; return; }
   sha256Hex(inp.value).then(function(h) {
     if (h === DETAIL_HASH) {
       detailUnlocked = true;
       try { sessionStorage.setItem('quantgo_detail_unlocked', '1'); } catch (e) {}
+      try { localStorage.removeItem(PW_STORE_KEY); } catch (e) {}
       lastSig = null;
       if (lastData) renderSnapshot(lastData, lastMode, false, false);
-    } else if (msg) { msg.textContent = '密码不对'; }
+    } else {
+      var n = pwAttemptsUsed() + 1;
+      pwSetAttempts(n);
+      if (msg) msg.textContent = '密码不对，今日还可试 ' + Math.max(0, PW_MAX_ATTEMPTS - n) + ' 次';
+      if (n >= PW_MAX_ATTEMPTS) updateUnlockUI();
+    }
   }).catch(function() { if (msg) msg.textContent = '校验失败'; });
 }
 

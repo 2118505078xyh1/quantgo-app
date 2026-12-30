@@ -16,7 +16,7 @@
 - **兜底路径**：`.github/workflows/pages.yml` 在 push main、手动触发以及 `schedule`（UTC 每小时 :07 / :37）时，在 GitHub Actions 上运行 `go run ./cmd/snapshot -out web-dist/snapshot.json` 并一起构建 `quant.wasm` / `wasm_exec.js` 发布到 GitHub Pages。直连新浪失败（离线、脚本被拦）时，页面自动退回读取同源 `snapshot.json`（每 60 秒检查一次）。
 - 两种路径共用完全相同的 `internal/quant.BuildSnapshot` 代码，结果口径一致；静态页与 `wasm` 一起通过 `actions/deploy-pages` 发布，浏览器读取 JSONP 与同源文件都**没有 CORS 问题**。
 - 说明：GitHub Actions 的 `schedule` 在高峰期可能延迟或丢触发（部署初期曾出现整段无定时运行）；现在页面自带直连实时计算，不再受其影响。
-- **详细策略信息密码遮挡**：页面默认隐藏策略名称/参数、规则说明、图表与年度/月度明细，只展示年化、回撤、夏普、月度胜率与当前持仓；点击右上角输入密码解锁（默认临时密码见交付说明，代码里只存 SHA-256；修改 `docs/index.html` 的 `DETAIL_HASH` 即可换密码）。注意：这是**前端软遮挡**，不是真正加密——`snapshot.json`、`quant.wasm` 与页面脚本仍是公开可读的，懂开发者工具的人可以绕过；需要真保护必须上服务端/Cloudflare Access 等。
+- **详细策略信息密码遮挡**：页面默认隐藏策略名称/参数、规则说明、图表与年度/月度明细，只展示年化、回撤、夏普、月度胜率与当前持仓；点击右上角输入密码解锁（代码里只存 SHA-256；修改 `docs/index.html` 的 `DETAIL_HASH` 即可换密码；每天最多尝试 5 次，记录在浏览器 localStorage 里）。注意：这是**前端软遮挡**，不是真正加密——`snapshot.json`、`quant.wasm`、页面脚本与 localStorage 计数都可被懂开发者工具的人绕过或清掉；需要真保护必须上服务端/Cloudflare Access 等。
 
 ## 功能（网页与 App 共用内核）
 
