@@ -5,77 +5,85 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QuantGo · 多资产 ETF 量化看板</title>
 <meta name="description" content="多资产 ETF 量化研究看板，浏览器直连行情实时计算。">
-<meta name="theme-color" content="#0b1020">
+<meta name="theme-color" content="#f3f1ea">
 <meta property="og:title" content="QuantGo · 多资产 ETF 量化看板">
 <meta property="og:description" content="多资产 ETF 量化研究看板，浏览器直连行情实时计算。">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1020'/%3E%3Cpath d='M6 23l6-7 5 3 9-12 3 3-11 15-6-3-5 6z' fill='%23f0b85c'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f3f1ea'/%3E%3Cpath d='M6 23l6-7 5 3 9-12 3 3-11 15-6-3-5 6z' fill='%231f4e79'/%3E%3C/svg%3E">
 <style>
-:root{--bg:#0b1020;--card:#121a2e;--line:#1f2b46;--tile:#0e1628;--text:#e6edf7;--muted:#8b9bb5;--gold:#f0b85c;--blue:#5aa7ff;--red:#ef5353;--green:#23b26b}
+:root{
+  --bg:#f3f1ea;--card:#fffefb;--line:#d8d3c7;--line-soft:#e9e5dc;--tile:#f7f5ef;--text:#1f2a37;--muted:#6b7280;
+  --accent:#1f4e79;--gold:#9a6b1f;--blue:#2f6ba3;--red:#c0392b;--green:#1e7e4f;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,Georgia,serif;
+  --sans:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.5}
-header{padding:14px 16px 10px;border-bottom:1px solid var(--line);background:#0b1020f0;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+header{padding:16px 18px 12px;border-bottom:2px solid var(--accent);background:rgba(255,253,248,.96);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
 .hrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.brand{font-size:20px;font-weight:700}.brand span{color:var(--gold)}
+.brand{font-family:var(--serif);font-size:21px;font-weight:700;color:var(--accent);letter-spacing:.5px}
+.brand span{color:var(--gold);font-weight:600;font-size:14px;margin-left:4px}
 .sub{color:var(--muted);font-size:12px;flex:1 1 240px}
-button{background:#1c2946;color:var(--text);border:1px solid #2f4370;border-radius:7px;padding:6px 12px;font-size:12px;cursor:pointer}
-button:hover{background:#253458}
-a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+button{background:#fff;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:5px 11px;font-size:12px;cursor:pointer;font-family:var(--sans)}
+button:hover{background:#f5f2ea;border-color:#b9b2a2}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 .srow{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:12px;margin-top:6px;align-items:center}
-.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid #2f4370}
-.badge.live{background:#332713;border-color:var(--gold);color:var(--gold)}
-.badge.err{background:#3a1f22;border-color:var(--red);color:#ff8a8a}
-main{padding:12px 14px 20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;max-width:1480px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.badge{display:inline-block;padding:1px 8px;border-radius:3px;font-size:11px;border:1px solid var(--line);background:#faf8f2}
+.badge.live{background:#f4efe2;border-color:#d7c69d;color:var(--gold)}
+.badge.err{background:#fdecea;border-color:#e8b4ac;color:var(--red)}
+main{padding:16px 16px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;max-width:1480px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:14px 16px;min-width:0;box-shadow:0 1px 2px rgba(31,42,55,.05)}
 .ahead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:6px}
-.aname{font-size:17px;font-weight:700}.acode{color:var(--muted);font-size:12px}
-.pill{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid #2f4370;color:#9fb3d6;white-space:nowrap}
-.pill.on{background:#3a1f22;border-color:var(--red);color:#ff8a8a}
-.pill.off{background:#17263a;border-color:#2f5a7a;color:#9fc6e8}
-.pill.gold{background:#332713;border-color:var(--gold);color:#f5cd8e}
-.pill.blue{background:#122a44;border-color:var(--blue);color:#9cc9ff}
-.price{margin-left:auto;text-align:right;font-size:16px;font-weight:700}
-.chg{font-size:12px;margin-left:6px}
-.up{color:var(--red)}.dn{color:var(--green)}.muted{color:var(--muted)}.gold{color:var(--gold)}.err{color:#ff8a8a}
+.aname{font-family:var(--serif);font-size:18px;font-weight:700;color:#182532}
+.acode{color:var(--muted);font-size:12px;font-family:var(--sans)}
+.pill{font-size:11px;padding:1px 8px;border-radius:3px;border:1px solid var(--line);color:#54606f;background:#faf8f3;white-space:nowrap}
+.pill.on{background:#fdecea;border-color:#df9c94;color:var(--red)}
+.pill.off{background:#eef4f8;border-color:#b6cddd;color:var(--accent)}
+.pill.gold{background:#f8f2e3;border-color:#d8c391;color:var(--gold)}
+.pill.blue{background:#edf3f8;border-color:#b7cbdc;color:var(--accent)}
+.price{margin-left:auto;text-align:right;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.chg{font-size:12px;margin-left:6px;font-weight:600}
+.up{color:var(--red)}.dn{color:var(--green)}.muted{color:var(--muted)}.gold{color:var(--gold)}.err{color:var(--red)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:6px;margin:8px 0 4px}
-.tile{background:var(--tile);border:1px solid #1b2740;border-radius:8px;padding:6px 8px}
+.tile{background:var(--tile);border:1px solid var(--line-soft);border-radius:4px;padding:6px 9px}
 .tl{font-size:11px;color:var(--muted)}
-.tv{font-size:14px;font-weight:700;margin-top:1px}
+.tv{font-size:15px;font-weight:700;margin-top:1px;font-variant-numeric:tabular-nums;color:#1b2a3a}
 .tv.sm{font-size:12px}
-.ct{font-size:11px;color:var(--muted);margin:8px 0 2px}
-canvas{width:100%;display:block;background:var(--tile);border-radius:8px}
-details{margin-top:8px;border-top:1px solid #1b2740;padding-top:6px}
-summary{cursor:pointer;color:#9fb3d6;font-size:12px;user-select:none}
-.asset-details{margin-top:8px;border-top:1px solid #1b2740;padding-top:6px}
-.asset-details>summary{color:var(--gold);font-size:12px;font-weight:600}
+.ct{font-size:11px;color:var(--muted);margin:9px 0 3px}
+canvas{width:100%;display:block;background:#fcfbf7;border-radius:3px;border:1px solid var(--line-soft)}
+details{margin-top:8px;border-top:1px solid var(--line-soft);padding-top:6px}
+summary{cursor:pointer;color:var(--accent);font-size:12px;user-select:none}
+.asset-details{margin-top:8px;border-top:1px solid var(--line-soft);padding-top:6px}
+.asset-details>summary{color:var(--accent);font-size:12px;font-weight:600}
 .asset-details[open]>summary{margin-bottom:6px}
-.compact{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin:6px 0 0}
-.pf-details{margin-top:8px;border-top:1px solid #1b2740;padding-top:6px}
-.pf-details>summary{color:var(--gold);font-size:12px;font-weight:600}
-table{width:100%;border-collapse:collapse;margin-top:6px;font-size:11px}
-th,td{padding:3px 4px;border-bottom:1px solid #1a253c;text-align:right;white-space:nowrap}
+.compact{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px;margin:6px 0 0}
+.compact .tile{padding:5px 7px}
+.compact .tv{font-size:13px}
+.pf-details{margin-top:8px;border-top:1px solid var(--line-soft);padding-top:6px}
+.pf-details>summary{color:var(--accent);font-size:12px;font-weight:600}
+table{width:100%;border-collapse:collapse;margin-top:6px;font-size:11px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 5px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
-th{color:var(--muted);font-weight:600}
+th{color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}
 .loading{color:var(--muted);padding:40px 0;text-align:center;grid-column:1/-1}
-.foot{padding:0 16px 24px;color:#7e8ea8;font-size:12px;line-height:1.5;max-width:1480px;margin:0 auto}
+.foot{padding:0 16px 28px;color:#7a7466;font-size:12px;line-height:1.6;max-width:1480px;margin:0 auto}
 .foot-details{margin-top:6px}
-/* ---- 组合层卡片 ---- */
-.pf{grid-column:1/-1;border-color:#2a3a5c;background:linear-gradient(160deg,#141d33,#101728)}
+.pf{grid-column:1/-1;border-color:#c7d0d9;background:linear-gradient(180deg,#fffefb,#faf8f2)}
 .pfhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
-.pfname{font-size:19px;font-weight:700}
-.pfbadge{font-size:11px;padding:2px 10px;border-radius:999px;border:1px solid;font-weight:600}
-.st-attack{background:#12291c;border-color:#23b26b;color:#6ee7a8}
-.st-neutral{background:#2b2712;border-color:#f0b85c;color:#f5cd8e}
-.st-defense{background:#33161b;border-color:#ef5353;color:#ff9c9c}
+.pfname{font-family:var(--serif);font-size:21px;font-weight:700;color:#182532}
+.pfbadge{font-size:11px;padding:1px 9px;border-radius:3px;border:1px solid;font-weight:600}
+.st-attack{background:#eaf5ee;border-color:#8bbfa2;color:#1c6b42}
+.st-neutral{background:#fbf4e3;border-color:#d5bd84;color:#8a5c12}
+.st-defense{background:#fdecea;border-color:#dba49c;color:#a5281b}
 .pfcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:8px 0}
-.pfcol{background:var(--tile);border:1px solid #1b2740;border-radius:10px;padding:10px 12px}
+.pfcol{background:var(--tile);border:1px solid var(--line-soft);border-radius:4px;padding:10px 12px}
 .pfcol h4{margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
-.pfleg{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0}
+.pfleg{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;font-variant-numeric:tabular-nums}
 .pfleg b{font-weight:600}
-.win{color:#6ee7a8}.lose{color:#ff9c9c}
-.locked-box{margin-top:8px;border:1px dashed #2f4370;border-radius:8px;padding:8px 10px;color:var(--muted);font-size:12px;background:#0e1628}
+.win{color:var(--green)}.lose{color:var(--red)}
+.locked-box{margin-top:8px;border:1px dashed #c9c1b1;border-radius:4px;padding:8px 10px;color:var(--muted);font-size:12px;background:#faf8f2}
 .unlock-box{display:inline-flex;gap:6px;align-items:center}
-.unlock-box input{background:#0e1628;border:1px solid #2f4370;color:var(--text);border-radius:6px;padding:4px 8px;font-size:12px;width:110px}
-.unlock-box button{background:#1c2946;color:var(--text);border:1px solid #2f4370;border-radius:6px;padding:4px 9px;font-size:12px;cursor:pointer}
+.unlock-box input{background:#fff;border:1px solid var(--line);color:var(--text);border-radius:4px;padding:4px 8px;font-size:12px;width:110px}
+.unlock-box button{background:#fff;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:4px 9px;font-size:12px;cursor:pointer}
 @media (max-width:640px){header{position:static}.price{margin-left:0}}
 </style>
 </head>
@@ -145,14 +153,14 @@ function drawChartNow(id, lines, opts) {
   for (var g = 0; g <= 4; g++) {
     var gy = T + (H - T - B) * g / 4;
     var gv = hi - (hi - lo) * g / 4;
-    ctx.strokeStyle = '#1b2740'; ctx.lineWidth = 1;
+    ctx.strokeStyle = '#e6e2d8'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(L, gy); ctx.lineTo(W - R, gy); ctx.stroke();
-    ctx.fillStyle = '#7e8ea8'; ctx.textAlign = 'right';
+    ctx.fillStyle = '#6b7280'; ctx.textAlign = 'right';
     ctx.fillText(gv.toFixed(opts.digits === undefined ? 2 : opts.digits), L - 5, gy + 3);
   }
   var dates = opts.dates || [];
   if (dates.length >= n) {
-    ctx.fillStyle = '#7e8ea8'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#6b7280'; ctx.textAlign = 'center';
     [0, Math.floor((n - 1) / 2), n - 1].forEach(function(idx) {
       var x = L + (W - L - R) * (n > 1 ? idx / (n - 1) : 0);
       ctx.fillText(dates[idx], x, H - 7);
@@ -257,11 +265,11 @@ function renderPortfolio(p) {
     var tail = ss.slice(Math.max(0, ss.length - 30));
     var line = '';
     tail.forEach(function(x) {
-      var c = x === 'attack' ? '#23b26b' : (x === 'defense' ? '#ef5353' : '#f0b85c');
+      var c = x === 'attack' ? '#2e8b57' : (x === 'defense' ? '#c0392b' : '#c99a2e');
       line += '<span style="display:inline-block;width:6px;height:14px;background:' + c + ';margin-right:1px;border-radius:1px"></span>';
     });
     s += '<div style="line-height:1">' + line + '</div>';
-    s += '<div class="muted" style="font-size:11px;margin-top:6px"><span style="color:#23b26b">■</span> 进攻 <span style="color:#f0b85c">■</span> 中性 <span style="color:#ef5353">■</span> 防御</div>';
+    s += '<div class="muted" style="font-size:11px;margin-top:6px"><span style="color:#2e8b57">■</span> 进攻 <span style="color:#c99a2e">■</span> 中性 <span style="color:#c0392b">■</span> 防御</div>';
     s += '</div>';
   }
   // Layer 2：最新目标权重（最新交易日，而不是月初那条）
@@ -480,16 +488,16 @@ function drawAll(data) {
     if (a.error || !a.curve) return;
     var c = a.curve;
     scheduleChart('cv-eq-' + a.code, [
-      {name: '策略', color: '#f0b85c', data: c.strategy},
-      {name: '持有', color: '#5aa7ff', data: c.bench}
+      {name: '策略', color: '#1f4e79', data: c.strategy},
+      {name: '持有', color: '#b07a2a', data: c.bench}
     ], {dates: c.dates, height: 185});
     var markers = [];
     (a.trades || []).forEach(function(t) {
       var idx = c.dates.length - 1;
       for (var i = 0; i < c.dates.length; i++) { if (c.dates[i] >= t.date) { idx = i; break; } }
-      markers.push({date: t.date, value: c.price[idx], color: t.side === 'buy' ? '#ef5353' : '#23b26b'});
+      markers.push({date: t.date, value: c.price[idx], color: t.side === 'buy' ? '#c0392b' : '#2e8b57'});
     });
-    scheduleChart('cv-pr-' + a.code, [{name: '价格', color: '#5aa7ff', data: c.price}], {
+    scheduleChart('cv-pr-' + a.code, [{name: '价格', color: '#1f4e79', data: c.price}], {
       dates: c.dates, height: 170, markers: markers, digits: 2
     });
   });
@@ -497,15 +505,15 @@ function drawAll(data) {
   if (p && !p.error && p.curve && p.curve.dates && p.curve.dates.length) {
     var pc = p.curve;
     scheduleChart('cv-pf', [
-      {name: '组合', color: '#f0b85c', data: pc.strategy},
-      {name: '混合持有', color: '#5aa7ff', data: pc.bench}
+      {name: '组合', color: '#1f4e79', data: pc.strategy},
+      {name: '混合持有', color: '#b07a2a', data: pc.bench}
     ], {dates: pc.dates, height: 200});
   }
   if (data.paper && data.paper.status === 'active' && data.paper.curve && data.paper.curve.dates && data.paper.curve.dates.length) {
     var qc = data.paper.curve;
     scheduleChart('cv-paper', [
-      {name: '纸面', color: '#f0b85c', data: qc.strategy},
-      {name: '基准', color: '#5aa7ff', data: qc.bench}
+      {name: '纸面', color: '#1f4e79', data: qc.strategy},
+      {name: '基准', color: '#b07a2a', data: qc.bench}
     ], {dates: qc.dates, height: 180});
   }
 }
