@@ -26,6 +26,13 @@
 - **详细策略信息保护**：页面上方输入密码解锁；代码只存密码的 SHA-256，每天最多尝试 5 次，记录在浏览器 localStorage（次日重置）。这是**前端软遮挡**，不是真正加密——`snapshot.json`、`quant.wasm` 与页面脚本仍公开可读，需要真正保护必须上服务端鉴权或 Cloudflare Access 等。
 - 页面默认不展示策略细节、参数与总收益；口径与样本外提示收起在受保护的页脚说明里。
 
+## 模拟盘与实盘前检查
+
+- **纸面模拟盘工具**：`go run ./cmd/paper -cash 100000 -ledger paper/ledger.json`（初始化加 `-reset`）。每个交易日收盘后运行一次：按上一交易日收盘确定的目标权重，在当日开盘模拟成交（整手 100 股、佣金 0.025% 最低 5 元、滑点 0.025%、±10% 涨跌停、前一日成交量 10% 限），收盘盯市并记录净值/回撤，输出下一交易日目标权重与当前持仓。不连接券商、不自动下单。
+- **`paper/ledger.json`**：已初始化的模拟盘账本（基准日 2026-12-29，初始资金 10 万），后续每天运行即可累积真实时间的前向记录。
+- **回撤提示**：组合卡片显示当前回撤；模拟盘工具在回撤超过 10% / 15% 时给出降仓/暂停开新仓提示。
+- **实盘前仍需**：至少 3~6 个月纸面跟踪；独立数据源复核复权；QDII/LOF 溢价与流动性过滤；券商下单、持仓对账、异常告警与操作日志。当前仓库不构成自动交易系统。
+
 > ⚠️ 仅用于量化研究，不构成任何投资建议。历史回测不代表未来收益。
 
 ## 开发与测试
@@ -57,6 +64,9 @@ go run ./cmd/strategysearch -top 8 -out search.json
 
 # 滚动样本外检验（2020-2023 选策略锁定，跑 2024-2026）
 go run ./cmd/walkforward
+
+# 模拟盘：每日收盘后更新账本，输出下一交易日目标权重
+go run ./cmd/paper -cash 100000 -ledger paper/ledger.json
 ```
 
 ## 版本发版（已暂停）
@@ -87,6 +97,8 @@ cmd/snapshot/          Actions 用：抓行情 → 计算快照 → 写 snapshot
 cmd/wasm/              编译 quant.wasm：网页在浏览器里用同一套 Go 内核实时计算
 cmd/strategysearch/    研究用：策略网格搜索
 cmd/walkforward/       研究用：滚动样本外检验
+cmd/paper/             纸面模拟盘：按目标权重次日开盘模拟成交、盯市与回撤记录
+paper/ledger.json      模拟盘账本（初始资金 10 万，基准日 2026-12-29）
 docs/index.html        网页看板（直连新浪 + quant.wasm 实时计算，snapshot.json 兜底）
 assets/                logo.svg 与生成的 Icon.png
 cmd/genicon/           SVG → PNG 图标生成器

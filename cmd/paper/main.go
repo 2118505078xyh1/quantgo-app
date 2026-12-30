@@ -1,0 +1,425 @@
+// Command paper 纸面/模拟盘跟踪，不连接券商：
+//   - 初始化或恢复本地 ledger JSON（初始资金、持仓、待执行目标权重、净值历史）；
+//   - 每个新交易日按上一交易日收盘确定的目标权重，在当日开盘模拟成交（整手、佣金、滑点、±10% 涨跌停、量限 10%）；
+//   - 收盘按收盘价盯市，记录净值、回撤，并按当日收盘重新生成下一交易日目标权重；
+//   - 不自动下单，只输出模拟盘状态与下一交易日的目标权重/预估委托。
+//
+// 用法：
+//
+//	go run ./cmd/paper -cash 100000 -ledger paper/ledger.json          # 每日收盘后运行
+//	go run ./cmd/paper -cash 100000 -ledger paper/ledger.json -reset   # 重新初始化
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"quantgoapp/internal/quant"
+)
+
+type TradeLog struct {
+	Code   string  `json:"code"`
+	Side   string  `json:"side"`
+	Price  float64 `json:"price"`
+	Shares int     `json:"shares"`
+	Fee    float64 `json:"fee,omitempty"`
+}
+
+type DayRecord struct {
+	Date     string             `json:"date"`
+	Equity   float64            `json:"equity"`
+	Cash     float64            `json:"cash"`
+	Drawdown float64            `json:"drawdown"`
+	Targets  map[string]float64 `json:"targets"`
+	Trades   []TradeLog         `json:"trades,omitempty"`
+}
+
+type Ledger struct {
+	InitialCash    float64            `json:"initial_cash"`
+	Cash           float64            `json:"cash"`
+	Positions      map[string]int     `json:"positions"`
+	PendingTargets map[string]float64 `json:"pending_targets"`
+	LastDate       string             `json:"last_date"`
+	PeakEquity     float64            `json:"peak_equity"`
+	History        []DayRecord        `json:"history"`
+	UpdatedAt      string             `json:"updated_at"`
+}
+
+type market struct {
+	codes []string
+	dates []string
+	bars  map[string][]quant.Bar
+	idx   map[string]map[string]int
+}
+
+func buildMarket(raw quant.RawData) *market {
+	m := &market{bars: raw.Daily, idx: map[string]map[string]int{}}
+	common := map[string]bool{}
+	sets := make([]map[string]bool, 0, len(quant.Assets))
+	for _, a := range quant.Assets {
+		s := map[string]bool{}
+		im := map[string]int{}
+		for i, b := range raw.Daily[a.Code] {
+			s[b.Date] = true
+			im[b.Date] = i
+		}
+		sets = append(sets, s)
+		m.idx[a.Code] = im
+		m.codes = append(m.codes, a.Code)
+	}
+	for d := range sets[0] {
+		ok := true
+		for _, s := range sets[1:] {
+			if !s[d] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			common[d] = true
+		}
+	}
+	for d := range common {
+		m.dates = append(m.dates, d)
+	}
+	sort.Strings(m.dates)
+	return m
+}
+
+func (m *market) bar(code, date string) (quant.Bar, int, bool) {
+	im := m.idx[code]
+	i, ok := im[date]
+	if !ok {
+		return quant.Bar{}, 0, false
+	}
+	return m.bars[code][i], i, true
+}
+
+// targetWeights 用截至 date 的行情重算组合，返回下一交易日目标权重（code -> weight > 0）。
+func targetWeights(raw quant.RawData, date string) (map[string]float64, error) {
+	tr := quant.RawData{FetchedAt: raw.FetchedAt, Daily: map[string][]quant.Bar{}, Minute: map[string]map[string][]quant.Bar{}}
+	for code, bars := range raw.Daily {
+		k := sort.Search(len(bars), func(i int) bool { return bars[i].Date > date })
+		if k > 0 {
+			tr.Daily[code] = bars[:k]
+		}
+	}
+	res, err := quant.BuildPortfolioWith(tr, quant.DefaultPortfolioConfig())
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]float64{}
+	for i, l := range res.Legs {
+		if i < len(res.LatestWeights) && res.LatestWeights[i] > 0 {
+			out[l.Code] = res.LatestWeights[i]
+		}
+	}
+	return out, nil
+}
+
+// 与回测一致的 ETF 成本/规则（整手、佣金最低 5 元免印花税、滑点 0.025%、量限 10%、±10% 涨跌停）
+const (
+	lot         = 100
+	commission  = 0.00025
+	minComm     = 5.0
+	slippage    = 0.00025
+	limitPct    = 0.10
+	volLimitPct = 0.10
+)
+
+func executeTargets(l *Ledger, m *market, date string) []TradeLog {
+	// 开盘总权益
+	equityOpen := l.Cash
+	for code, sh := range l.Positions {
+		if sh <= 0 {
+			continue
+		}
+		if b, _, ok := m.bar(code, date); ok {
+			equityOpen += float64(sh) * b.Open
+		}
+	}
+	type order struct {
+		code    string
+		cur     int
+		target  int
+		open    float64
+		prevCl  float64
+		prevVol float64
+	}
+	orders := make([]order, 0, len(m.codes))
+	for _, code := range m.codes {
+		b, i, ok := m.bar(code, date)
+		if !ok || b.Open <= 0 {
+			continue
+		}
+		w := l.PendingTargets[code]
+		target := int(w*equityOpen/(b.Open*float64(lot))) * lot
+		if target < 0 {
+			target = 0
+		}
+		o := order{code: code, cur: l.Positions[code], target: target, open: b.Open}
+		if i > 0 {
+			o.prevCl = m.bars[code][i-1].Close
+			o.prevVol = m.bars[code][i-1].Volume
+		}
+		orders = append(orders, o)
+	}
+	logs := make([]TradeLog, 0)
+	// 先卖
+	for _, o := range orders {
+		if o.cur <= o.target {
+			continue
+		}
+		if o.prevCl > 0 && o.open <= o.prevCl*(1-limitPct)+1e-9 {
+			continue // 跌停卖不掉
+		}
+		sh := o.cur - o.target
+		if o.prevVol > 0 {
+			capSh := int(o.prevVol*volLimitPct/float64(lot)) * lot
+			if capSh < sh {
+				sh = capSh
+			}
+		}
+		sh = (sh / lot) * lot
+		if sh <= 0 {
+			continue
+		}
+		px := o.open * (1 - slippage)
+		amt := float64(sh) * px
+		fee := maxF(amt*commission, minComm)
+		l.Cash += amt - fee
+		l.Positions[o.code] -= sh
+		if l.Positions[o.code] == 0 {
+			delete(l.Positions, o.code)
+		}
+		logs = append(logs, TradeLog{Code: o.code, Side: "sell", Price: px, Shares: sh, Fee: fee})
+	}
+	// 再买
+	for _, o := range orders {
+		cur := l.Positions[o.code]
+		if cur >= o.target {
+			continue
+		}
+		if o.prevCl > 0 && o.open >= o.prevCl*(1+limitPct)-1e-9 {
+			continue // 涨停买不到
+		}
+		sh := o.target - cur
+		if o.prevVol > 0 {
+			capSh := int(o.prevVol*volLimitPct/float64(lot)) * lot
+			if capSh < sh {
+				sh = capSh
+			}
+		}
+		sh = (sh / lot) * lot
+		for sh > 0 {
+			px := o.open * (1 + slippage)
+			amt := float64(sh) * px
+			fee := maxF(amt*commission, minComm)
+			if amt+fee <= l.Cash {
+				l.Cash -= amt + fee
+				l.Positions[o.code] = cur + sh
+				logs = append(logs, TradeLog{Code: o.code, Side: "buy", Price: px, Shares: sh, Fee: fee})
+				break
+			}
+			sh -= lot
+		}
+	}
+	return logs
+}
+
+func maxF(a, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func markToClose(l *Ledger, m *market, date string) float64 {
+	eq := l.Cash
+	for code, sh := range l.Positions {
+		if b, _, ok := m.bar(code, date); ok {
+			eq += float64(sh) * b.Close
+		}
+	}
+	return eq
+}
+
+func loadLedger(path string, cash float64, reset bool) (*Ledger, error) {
+	l := &Ledger{Cash: cash, InitialCash: cash, PeakEquity: cash, Positions: map[string]int{}, PendingTargets: map[string]float64{}}
+	if reset {
+		return l, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return l, nil
+		}
+		return nil, err
+	}
+	if err := json.Unmarshal(data, l); err != nil {
+		return nil, err
+	}
+	if l.Positions == nil {
+		l.Positions = map[string]int{}
+	}
+	if l.PendingTargets == nil {
+		l.PendingTargets = map[string]float64{}
+	}
+	if l.InitialCash <= 0 {
+		l.InitialCash = l.Cash
+	}
+	return l, nil
+}
+
+func saveLedger(path string, l *Ledger) error {
+	l.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(l, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+func main() {
+	cash := flag.Float64("cash", 100000, "初始模拟资金（仅在新建或 -reset 时生效）")
+	ledgerPath := flag.String("ledger", "paper/ledger.json", "模拟盘账本 JSON 路径")
+	reset := flag.Bool("reset", false, "清空账本、用最新收盘重新初始化")
+	flag.Parse()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	raw, err := quant.FetchRaw(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "抓取行情失败：", err)
+		os.Exit(1)
+	}
+	m := buildMarket(raw)
+	if len(m.dates) == 0 {
+		fmt.Fprintln(os.Stderr, "无共同交易日")
+		os.Exit(1)
+	}
+	l, err := loadLedger(*ledgerPath, *cash, *reset)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "读取账本失败：", err)
+		os.Exit(1)
+	}
+
+	var processDates []string
+	if l.LastDate == "" {
+		// 初始化：从最新收盘开始，等下一个交易日开盘建仓
+		latest := m.dates[len(m.dates)-1]
+		tw, err := targetWeights(raw, latest)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "生成目标权重失败：", err)
+			os.Exit(1)
+		}
+		l.LastDate = latest
+		l.PendingTargets = tw
+		l.PeakEquity = l.Cash
+		l.History = append(l.History, DayRecord{Date: latest, Equity: l.Cash, Cash: l.Cash, Drawdown: 0, Targets: tw})
+		fmt.Printf("已初始化模拟盘：基准日 %s（%s 收盘生成目标权重，下一交易日开盘执行）\n", latest, latest)
+	} else {
+		start := sort.SearchStrings(m.dates, l.LastDate)
+		if start < len(m.dates) && m.dates[start] == l.LastDate {
+			start++
+		}
+		processDates = m.dates[start:]
+		if len(processDates) == 0 {
+			fmt.Printf("账本已是最新（%s），无新交易日需要处理。\n", l.LastDate)
+		}
+	}
+	for _, d := range processDates {
+		trades := executeTargets(l, m, d)
+		eq := markToClose(l, m, d)
+		if eq > l.PeakEquity {
+			l.PeakEquity = eq
+		}
+		dd := 0.0
+		if l.PeakEquity > 0 {
+			dd = eq/l.PeakEquity - 1
+		}
+		tw, err := targetWeights(raw, d)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "生成目标权重失败：", err)
+			os.Exit(1)
+		}
+		l.LastDate = d
+		l.PendingTargets = tw
+		l.History = append(l.History, DayRecord{Date: d, Equity: eq, Cash: l.Cash, Drawdown: dd, Targets: tw, Trades: trades})
+		if len(trades) > 0 {
+			fmt.Printf("%s 成交 %d 笔，收盘总资产 %.2f（回撤 %.2f%%）\n", d, len(trades), eq, dd*100)
+		}
+	}
+	if err := saveLedger(*ledgerPath, l); err != nil {
+		fmt.Fprintln(os.Stderr, "保存账本失败：", err)
+		os.Exit(1)
+	}
+	printStatus(l, m)
+}
+
+func printStatus(l *Ledger, m *market) {
+	eq := l.History[len(l.History)-1].Equity
+	dd := 0.0
+	if l.PeakEquity > 0 {
+		dd = eq/l.PeakEquity - 1
+	}
+	fmt.Printf("\n=== 模拟盘状态（%s 收盘） ===\n", l.LastDate)
+	fmt.Printf("初始资金 %.2f | 现金 %.2f | 总资产 %.2f | 累计收益 %+.2f%% | 峰值 %.2f | 当前回撤 %.2f%%\n",
+		l.InitialCash, l.Cash, eq, (eq/l.InitialCash-1)*100, l.PeakEquity, dd*100)
+	if len(l.Positions) > 0 {
+		fmt.Println("持仓：")
+		codes := make([]string, 0, len(l.Positions))
+		for c := range l.Positions {
+			codes = append(codes, c)
+		}
+		sort.Strings(codes)
+		for _, c := range codes {
+			sh := l.Positions[c]
+			px := 0.0
+			if b, _, ok := m.bar(c, l.LastDate); ok {
+				px = b.Close
+			}
+			val := float64(sh) * px
+			fmt.Printf("  %s %6d 股 × %.3f = %.2f（占比 %.1f%%）\n", c, sh, px, val, val/eq*100)
+		}
+	} else {
+		fmt.Println("持仓：空仓（全部现金）")
+	}
+	fmt.Println("下一交易日目标权重（今日收盘生成）：")
+	if len(l.PendingTargets) == 0 {
+		fmt.Println("  空仓（全部现金）")
+	} else {
+		codes := make([]string, 0, len(l.PendingTargets))
+		for c := range l.PendingTargets {
+			codes = append(codes, c)
+		}
+		sort.Strings(codes)
+		for _, c := range codes {
+			fmt.Printf("  %s %.2f%%\n", c, l.PendingTargets[c]*100)
+		}
+		fmt.Printf("  现金 %.2f%%\n", (1-sumWeights(l.PendingTargets))*100)
+	}
+	if dd <= -0.15 {
+		fmt.Println("⚠ 风控提示：当前回撤超过 15%，建议暂停开新仓并复盘。")
+	} else if dd <= -0.10 {
+		fmt.Println("⚠ 风控提示：当前回撤超过 10%，注意降仓/复核。")
+	}
+	fmt.Println("说明：纸面模拟成交，不连接券商；实际开盘价、滑点与成交可能与模拟不同。")
+}
+
+func sumWeights(m map[string]float64) float64 {
+	s := 0.0
+	for _, v := range m {
+		s += v
+	}
+	return s
+}

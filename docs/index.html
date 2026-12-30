@@ -218,6 +218,7 @@ function renderPortfolio(p) {
   s += '<div class="pfname">组合</div>';
   if (useRegime) s += '<span class="pfbadge ' + stCls + '">状态灯：' + stText + '</span>';
   s += '<span class="pill">敞口 ' + pct(p.exposure) + '</span>';
+  if (isNum(p.drawdown_from_peak)) s += '<span class="pill">当前回撤 ' + pct(p.drawdown_from_peak) + '</span>';
   if (useRegime) s += '<span class="pill">风险预算 ' + pct(p.budget) + '</span>';
   if (p.vol_target > 0) s += '<span class="pill">波动目标 ' + pct(p.vol_target) + '</span>';
   s += '<span class="pill">平均两两相关 ' + num(p.correlation, 3) + '</span>';

@@ -180,33 +180,34 @@ type PortfolioWeightPoint struct {
 
 // PortfolioResult 组合研究结果。
 type PortfolioResult struct {
-	Start         string                 `json:"start"`
-	End           string                 `json:"end"`
-	Days          int                    `json:"days"`
-	Metrics       Metrics                `json:"metrics"`
-	Yearly        []YearRow              `json:"yearly"`
-	Monthly       []MonthRow             `json:"monthly"`
-	MonthWins     int                    `json:"month_wins"`
-	MonthTotal    int                    `json:"month_total"`
-	MonthPositive int                    `json:"month_positive"`
-	Legs          []PortfolioLegResult   `json:"legs"`
-	State         Regime                 `json:"state"`
-	StateText     string                 `json:"state_text"`
-	Budget        float64                `json:"budget"`
-	Exposure      float64                `json:"exposure"`
-	VolTarget     float64                `json:"vol_target"`
-	UseRegime     bool                   `json:"use_regime"`
-	WeightMode    string                 `json:"weight_mode"`
-	RankMode      string                 `json:"rank_mode"`
-	RankN         int                    `json:"rank_n"`
-	Correlation   float64                `json:"correlation"`
-	MaxHoldings   int                    `json:"max_holdings"`
-	Holdings      int                    `json:"holdings"`
-	IS            Metrics                `json:"is"`
-	OOS           Metrics                `json:"oos"`
-	Stress        Metrics                `json:"stress"`
-	Curve         Curve                  `json:"curve"`
-	Weights       []PortfolioWeightPoint `json:"weights"`
+	Start            string                 `json:"start"`
+	End              string                 `json:"end"`
+	Days             int                    `json:"days"`
+	Metrics          Metrics                `json:"metrics"`
+	Yearly           []YearRow              `json:"yearly"`
+	Monthly          []MonthRow             `json:"monthly"`
+	MonthWins        int                    `json:"month_wins"`
+	MonthTotal       int                    `json:"month_total"`
+	MonthPositive    int                    `json:"month_positive"`
+	Legs             []PortfolioLegResult   `json:"legs"`
+	State            Regime                 `json:"state"`
+	StateText        string                 `json:"state_text"`
+	Budget           float64                `json:"budget"`
+	Exposure         float64                `json:"exposure"`
+	DrawdownFromPeak float64                `json:"drawdown_from_peak"`
+	VolTarget        float64                `json:"vol_target"`
+	UseRegime        bool                   `json:"use_regime"`
+	WeightMode       string                 `json:"weight_mode"`
+	RankMode         string                 `json:"rank_mode"`
+	RankN            int                    `json:"rank_n"`
+	Correlation      float64                `json:"correlation"`
+	MaxHoldings      int                    `json:"max_holdings"`
+	Holdings         int                    `json:"holdings"`
+	IS               Metrics                `json:"is"`
+	OOS              Metrics                `json:"oos"`
+	Stress           Metrics                `json:"stress"`
+	Curve            Curve                  `json:"curve"`
+	Weights          []PortfolioWeightPoint `json:"weights"`
 	// LatestWeights 最新交易日收盘确定的各腿目标权重（与 Legs 同序）。
 	LatestWeights []float64 `json:"latest_weights"`
 	StateSeries   []Regime  `json:"state_series"`
@@ -946,6 +947,17 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	out.StateText = out.State.Text()
 	out.Budget = cfg.Regime.Budget(out.State)
 	out.MaxHoldings = cfg.MaxHoldings
+	{
+		peak := 0.0
+		for _, v := range nav {
+			if v > peak {
+				peak = v
+			}
+		}
+		if peak > 0 && len(nav) > 0 {
+			out.DrawdownFromPeak = nav[len(nav)-1]/peak - 1
+		}
+	}
 	if len(weights) > 0 {
 		out.LatestWeights = append([]float64(nil), weights[len(weights)-1]...)
 		for _, w := range weights[len(weights)-1] {
