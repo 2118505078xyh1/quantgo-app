@@ -722,13 +722,23 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			if delta == 0 {
 				continue
 			}
-			turnover := p.bars[i].Amount
-			if !(turnover > 0) {
-				turnover = p.bars[i].Volume * op
+			// 量限与冲击成本用前一根的成交量/额（开盘时已知），不用当天全天量。
+			prevVol, turnover := 0.0, 0.0
+			if i > 0 {
+				pb := p.bars[i-1]
+				prevVol = pb.Volume
+				turnover = pb.Amount
+				if !(turnover > 0) && prevVol > 0 {
+					px := pb.Close
+					if !(px > 0) {
+						px = op
+					}
+					turnover = prevVol * px
+				}
 			}
 			volCap := 0
-			if p.opt.VolumeLimitPct > 0 && p.bars[i].Volume > 0 {
-				volCap = int(math.Floor(p.bars[i].Volume*p.opt.VolumeLimitPct/float64(lot))) * lot
+			if p.opt.VolumeLimitPct > 0 && prevVol > 0 {
+				volCap = int(math.Floor(prevVol*p.opt.VolumeLimitPct/float64(lot))) * lot
 			}
 			if delta > 0 {
 				// 买入

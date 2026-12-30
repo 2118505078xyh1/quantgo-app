@@ -53,6 +53,25 @@ func finite(v float64) float64 {
 	return v
 }
 
+// prevLiquidity 返回第 i 根之前一根的成交量与成交额（开盘时已经知道），
+// 用于量限与冲击成本，避免用当天全天成交量做前视。
+func prevLiquidity(bars []Bar, i int, fallbackPrice float64) (vol, turnover float64) {
+	if i <= 0 {
+		return 0, 0
+	}
+	pb := bars[i-1]
+	vol = pb.Volume
+	turnover = pb.Amount
+	if !(turnover > 0) && vol > 0 {
+		px := pb.Close
+		if !(px > 0) {
+			px = fallbackPrice
+		}
+		turnover = vol * px
+	}
+	return vol, turnover
+}
+
 // RunBars 目标仓位回测：weights[i] 在第 i 根收盘确定、第 i+1 根开盘执行。
 // bars 可以是日线（每根一个交易日）或分钟线（按日聚合成日净值）。
 func RunBars(bars []Bar, weights []float64, opt Options) *Result {
@@ -99,10 +118,7 @@ func RunBars(bars []Bar, weights []float64, opt Options) *Result {
 		if op > 0 && b.Close > 0 {
 			equity := cash + float64(shares)*op
 			diff := w*equity - float64(shares)*op
-			turnover := b.Amount
-			if !(turnover > 0) {
-				turnover = b.Volume * op
-			}
+			prevVol, turnover := prevLiquidity(bars, i, op)
 			if diff >= op*float64(lot) && cash > 0 {
 				limitUp := false
 				if opt.LimitPct > 0 && hasPrevDay && prevDayClose > 0 && op >= prevDayClose*(1+opt.LimitPct)-1e-9 {
@@ -123,8 +139,8 @@ func RunBars(bars []Bar, weights []float64, opt Options) *Result {
 						}
 					}
 					sh := int(math.Floor(budget/(px*float64(lot)))) * lot
-					if opt.VolumeLimitPct > 0 && b.Volume > 0 {
-						capSh := int(math.Floor(b.Volume*opt.VolumeLimitPct/float64(lot))) * lot
+					if opt.VolumeLimitPct > 0 && prevVol > 0 {
+						capSh := int(math.Floor(prevVol*opt.VolumeLimitPct/float64(lot))) * lot
 						if sh > capSh {
 							sh = capSh
 						}
@@ -194,8 +210,8 @@ func RunBars(bars []Bar, weights []float64, opt Options) *Result {
 						sh = sellable
 					}
 					sh = (sh / lot) * lot
-					if opt.VolumeLimitPct > 0 && b.Volume > 0 {
-						capSh := int(math.Floor(b.Volume*opt.VolumeLimitPct/float64(lot))) * lot
+					if opt.VolumeLimitPct > 0 && prevVol > 0 {
+						capSh := int(math.Floor(prevVol*opt.VolumeLimitPct/float64(lot))) * lot
 						if sh > capSh {
 							sh = capSh
 						}
