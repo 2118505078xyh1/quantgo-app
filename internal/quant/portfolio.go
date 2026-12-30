@@ -167,6 +167,8 @@ type PortfolioLegResult struct {
 	Date       string    `json:"date"`
 	Total      float64   `json:"total"`
 	BenchTotal float64   `json:"bench_total"`
+	CAGR       float64   `json:"cagr"`
+	BenchCAGR  float64   `json:"bench_cagr"`
 	Yearly     []YearRow `json:"yearly"`
 }
 
@@ -973,8 +975,9 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 		}
 		// 腿的独立绩效（自己的策略信号，1 倍资金）
 		legRes := RunBars(p.bars, p.sig, p.opt)
-		lg.Total = ComputeMetrics(legRes, p.opt.Cash).Total
-		lg.BenchTotal = ComputeMetrics(legRes, p.opt.Cash).BenchTotal
+		lm := ComputeMetrics(legRes, p.opt.Cash)
+		lg.Total, lg.BenchTotal = lm.Total, lm.BenchTotal
+		lg.CAGR, lg.BenchCAGR = lm.CAGR, lm.BenchCAGR
 		lg.Yearly = YearlyReturns(legRes)
 		lg.State = regimeAt(legRes.NAV, len(legRes.NAV)-1, cfg.Regime, volSeries(legRes.NAV, cfg.Regime.VolN))
 		lg.StateText = lg.State.Text()

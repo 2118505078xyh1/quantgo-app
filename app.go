@@ -162,6 +162,13 @@ func bodyFor(snap quant.Snapshot, refresh func()) core.Node {
 	return core.View{Style: core.Style{Gap: 12}, Children: children}
 }
 
+func monthWinPct(a quant.AssetResult) float64 {
+	if a.MonthTotal <= 0 {
+		return 0
+	}
+	return 100 * float64(a.MonthWins) / float64(a.MonthTotal)
+}
+
 func pct(v float64) string {
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return "-"
@@ -239,24 +246,20 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	}
 	metricRows := []core.Node{
 		tileRow(
-			tile("组合总收益", pct(m.Total), pctColor(m.Total), 14),
-			tile("混合持有", pct(m.BenchTotal), pctColor(m.BenchTotal), 14),
+			tile("策略年化", pct(m.CAGR), pctColor(m.CAGR), 14),
+			tile("基准年化", pct(m.BenchCAGR), pctColor(m.BenchCAGR), 14),
 		),
 		tileRow(
-			tile("超额", pct(m.Excess), pctColor(m.Excess), 14),
-			tile("年化（组合/基准）", pct(m.CAGR)+" / "+pct(m.BenchCAGR), cText, 11),
+			tile("年化超额", pct(m.CAGR-m.BenchCAGR), pctColor(m.CAGR-m.BenchCAGR), 14),
+			tile("最大回撤（策略/基准）", pct(m.MDD)+" / "+pct(m.BenchMDD), cText, 11),
 		),
 		tileRow(
-			tile("最大回撤（组合/基准）", pct(m.MDD)+" / "+pct(m.BenchMDD), cText, 11),
-			tile("夏普（组合/基准）", num(m.Sharpe, 2)+" / "+num(m.BenchSharpe, 2), cText, 12),
+			tile("夏普（策略/基准）", num(m.Sharpe, 2)+" / "+num(m.BenchSharpe, 2), cText, 12),
+			tile("IS 年化 2020-2023", pct(p.IS.CAGR)+" / "+pct(p.IS.BenchCAGR), cText, 11),
 		),
 		tileRow(
-			tile("IS 2020-2023", pct(p.IS.Total)+" / "+pct(p.IS.BenchTotal), pctColor(p.IS.Excess), 11),
-			tile("OOS 2024-2026", pct(p.OOS.Total)+" / "+pct(p.OOS.BenchTotal), pctColor(p.OOS.Excess), 11),
-		),
-		tileRow(
-			tile("3 倍成本（压力）", pct(p.Stress.Total)+" / "+pct(p.Stress.BenchTotal), pctColor(p.Stress.Excess), 11),
-			tile("选强规则", "等权 · 风险调整动量", cText, 11),
+			tile("OOS 年化 2024-2026", pct(p.OOS.CAGR)+" / "+pct(p.OOS.BenchCAGR), cText, 11),
+			tile("3 倍成本年化", pct(p.Stress.CAGR)+" / "+pct(p.Stress.BenchCAGR), cText, 11),
 		),
 	}
 
@@ -537,36 +540,39 @@ func assetCard(a quant.AssetResult) core.Node {
 		},
 	}
 
+	_ = betterText
+	_ = betterBg
+	_ = betterBorder
+	_ = betterFg
 	pills := core.View{
 		Style: core.Style{Direction: core.Row, Gap: 6, Wrap: core.Wrap},
 		Children: []core.Node{
 			pill(a.Kind, cTile, cLine, cMuted),
 			pill("跟踪 "+a.Index, cTile, cLine, cMuted),
 			pill("当前："+a.TargetText, targetBg, targetBorder, targetFg),
-			pill(betterText, betterBg, betterBorder, betterFg),
 		},
 	}
 	meta := core.Text{
-		Content: fmt.Sprintf("最新 %s · 策略 %s（%s） · 数据 %s ~ %s（%d 日）", a.Date, a.StrategyName, a.Params, m.Start, m.End, m.Days),
+		Content: fmt.Sprintf("最新 %s · 数据 %s ~ %s（%d 日）", a.Date, m.Start, m.End, m.Days),
 		Style:   core.Style{FontSize: 11, Color: cMuted},
 	}
 
 	metricRows := []core.Node{
 		tileRow(
-			tile("策略总收益", pct(m.Total), pctColor(m.Total), 14),
-			tile("持有总收益", pct(m.BenchTotal), pctColor(m.BenchTotal), 14),
+			tile("策略年化", pct(m.CAGR), pctColor(m.CAGR), 14),
+			tile("基准年化", pct(m.BenchCAGR), pctColor(m.BenchCAGR), 14),
 		),
 		tileRow(
-			tile("超额（策略−持有）", pct(m.Excess), pctColor(m.Excess), 14),
-			tile("年化（策略 / 持有）", pct(m.CAGR)+" / "+pct(m.BenchCAGR), cText, 11),
-		),
-		tileRow(
+			tile("年化超额", pct(m.CAGR-m.BenchCAGR), pctColor(m.CAGR-m.BenchCAGR), 14),
 			tile("最大回撤（策略 / 持有）", pct(m.MDD)+" / "+pct(m.BenchMDD), cText, 11),
-			tile("夏普（策略 / 持有）", num(m.Sharpe, 2)+" / "+num(m.BenchSharpe, 2), cText, 12),
 		),
 		tileRow(
+			tile("夏普（策略 / 持有）", num(m.Sharpe, 2)+" / "+num(m.BenchSharpe, 2), cText, 12),
 			tile("Alpha / Beta", pct(m.Alpha)+" / "+num(m.Beta, 2), cText, 11),
+		),
+		tileRow(
 			tile("成交笔数（卖出）", fmt.Sprintf("%d（%d）", m.Trades, m.Sells), cText, 13),
+			tile("月度胜率", fmt.Sprintf("%.1f%%", monthWinPct(a)), cText, 13),
 		),
 	}
 

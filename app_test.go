@@ -73,8 +73,8 @@ func TestRefreshRendersSnapshot(t *testing.T) {
 	app.Find("id:refresh")
 	app.WaitFor("text:已更新 test", 5*time.Second)
 	app.Find("id:card-512690")
-	app.Find("text:/策略总收益/")
-	app.Find("text:/TREAD 择时更强/")
+	app.Find("text:/Alpha/")
+	app.Find("text:/当前：空仓/")
 }
 
 func TestPortfolioCardRenders(t *testing.T) {
@@ -82,6 +82,6 @@ func TestPortfolioCardRenders(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node { return rootWithLoader(cx, loader) })
 	app.WaitFor("id:card-portfolio", 5*time.Second)
 	app.Find("id:card-portfolio")
-	app.Find("text:/组合总收益/")
-	app.Find("text:/Layer 1 · 13 只 ETF/")
+	app.Find("text:/Layer 2 · 等权/")
+	app.Find("text:/Layer 1 · 13 只 ETF 与各自信号/")
 }

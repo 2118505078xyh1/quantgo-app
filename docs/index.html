@@ -72,6 +72,10 @@ th{color:var(--muted);font-weight:600}
 .pfleg{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0}
 .pfleg b{font-weight:600}
 .win{color:#6ee7a8}.lose{color:#ff9c9c}
+.locked-box{margin-top:8px;border:1px dashed #2f4370;border-radius:8px;padding:8px 10px;color:var(--muted);font-size:12px;background:#0e1628}
+.unlock-box{display:inline-flex;gap:6px;align-items:center}
+.unlock-box input{background:#0e1628;border:1px solid #2f4370;color:var(--text);border-radius:6px;padding:4px 8px;font-size:12px;width:110px}
+.unlock-box button{background:#1c2946;color:var(--text);border:1px solid #2f4370;border-radius:6px;padding:4px 9px;font-size:12px;cursor:pointer}
 @media (max-width:640px){header{position:static}.price{margin-left:0}}
 </style>
 </head>
@@ -86,12 +90,13 @@ th{color:var(--muted);font-weight:600}
   <div class="srow">
     <span id="snap-time">正在读取行情…</span>
     <span class="badge live" id="live-badge">直连新浪 · 每 5 分钟自动更新</span>
+    <span id="unlock-box" class="unlock-box"></span>
   </div>
 </header>
 <main id="root"><div class="loading">正在直连新浪行情并用 Go WebAssembly 实时计算（首次约 5~20 秒，网络慢时更久）…</div></main>
 <footer class="foot">
   <div>2020-01-02 起 · 前复权 · 含成本 · 直连新浪实时计算（离线退回快照）· 仅供研究，不构成投资建议。</div>
-  <details class="foot-details"><summary>口径与复权说明</summary>
+  <details class="foot-details protected"><summary>口径与复权说明</summary>
     <div>每只 ETF 的策略由全网格搜索按邻域稳健门槛选出；组合层在信号为 1 的 ETF 里按 20 日风险调整动量取前 5 只等权持有，可空仓。</div>
     <div>成本：佣金 0.025%（最低 5 元、免印花税）、滑点 0.025%、冲击 0.1、整手 100 股、±10% 涨跌停、量限 10%（量限与冲击用前一根成交量/额，不用当天全天量）。复权因子来自新浪 hfq.js：513100 2022-01-14 前 ×0.2；512690 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红；513500 2022-03-30 前 ×0.5；512890 2021-10-25 前 ×0.5；512910 三次分红按除息收盘折算。A 股无小麦期货 ETF，以豆粕替代。</div>
     <div><b>样本内优化提示</b>：页面上的策略与参数是在 2020-2026 全样本上网格搜索挑出的，属于样本内结果。真正的 walk-forward 检验（2020-2023 选策略并锁定，跑 2024-2026）：组合 +59.41% vs 等权持有 +39.81%，回撤 -16.54% vs -28.40%，夏普 1.05 vs 0.63；全样本挑策略在同一段是 +140.38%，说明选型抬高了约 80 个百分点超额。合理预期应接近 walk-forward 而非全样本 +459%。</div>
@@ -101,9 +106,15 @@ th{color:var(--muted);font-weight:600}
 <script src="wasm_exec.js"></script>
 <script>
 var firstError = null;
+// 前端密码只做「软遮挡」：修改下面的 hash 即可换密码（sha256(明文)）。
+var DETAIL_HASH = '4669f8ffd09dcb56c1b8b1272dacc37cf3db9d12ae6f687c04e98f17d8146bb3';
+var detailUnlocked = false;
+try { detailUnlocked = sessionStorage.getItem('quantgo_detail_unlocked') === '1'; } catch (e) {}
+var lastData = null, lastMode = 'live';
 
 function isNum(v) { return typeof v === 'number' && !isNaN(v); }
 function pct(v) { return isNum(v) ? ((v >= 0 ? '+' : '') + (v * 100).toFixed(2) + '%') : '-'; }
+function ann(total, days) { return (isNum(total) && days > 0 && 1 + total > 0) ? Math.pow(1 + total, 244 / days) - 1 : NaN; }
 function num(v, d) { return isNum(v) ? v.toFixed(d === undefined ? 2 : d) : '-'; }
 function clsPct(v) { if (!isNum(v)) return 'muted'; return v >= 0 ? 'up' : 'dn'; }
 function sgn(v) { return (v >= 0 ? '+' : '') + v; }
@@ -215,28 +226,29 @@ function renderPortfolio(p) {
     s += '<span class="pill">月度胜率 ' + num(p.month_wins / p.month_total * 100, 1) + '%</span>';
   }
   s += '</div>';
-  s += '<div class="muted" style="font-size:11px">区间 ' + p.start + ' ~ ' + p.end + '（' + p.days + ' 日）· 基准 = ' + benchText + ' · 最多同时持有 ' + (p.max_holdings || '不限') + ' 只，' + ruleText + '，可空仓</div>';
+  s += '<div class="muted" style="font-size:11px">区间 ' + p.start + ' ~ ' + p.end + '（' + p.days + ' 日）· 基准 = ' + benchText + '</div>';
   s += '<div class="tiles">';
-  s += tile('组合总收益', pct(m.total), clsPct(m.total), false);
-  s += tile('混合持有', pct(m.bench_total), clsPct(m.bench_total), false);
-  s += tile('超额', pct(m.excess), clsPct(m.excess), false);
-  s += tile('年化（组合/基准）', pct(m.cagr) + ' / ' + pct(m.bench_cagr), clsPct(m.cagr), true);
-  s += tile('最大回撤（组合/基准）', pct(m.mdd) + ' / ' + pct(m.bench_mdd), 'muted', true);
-  s += tile('夏普（组合/基准）', num(m.sharpe, 2) + ' / ' + num(m.bench_sharpe, 2), 'muted', false);
-  s += tile('IS（2020-2023）', pct(p.is && p.is.total) + ' / ' + pct(p.is && p.is.bench_total), clsPct(p.is && p.is.excess), true);
-  s += tile('OOS（2024-2026）', pct(p.oos && p.oos.total) + ' / ' + pct(p.oos && p.oos.bench_total), clsPct(p.oos && p.oos.excess), true);
-  s += tile('3 倍成本（压力）', pct(p.stress && p.stress.total) + ' / ' + pct(p.stress && p.stress.bench_total), clsPct(p.stress && p.stress.excess), true);
+  s += tile('策略年化', pct(m.cagr), clsPct(m.cagr), false);
+  s += tile('基准年化', pct(m.bench_cagr), clsPct(m.bench_cagr), false);
+  s += tile('年化超额', pct(m.cagr - m.bench_cagr), clsPct(m.cagr - m.bench_cagr), false);
+  s += tile('最大回撤（策略/基准）', pct(m.mdd) + ' / ' + pct(m.bench_mdd), 'muted', true);
+  s += tile('夏普（策略/基准）', num(m.sharpe, 2) + ' / ' + num(m.bench_sharpe, 2), 'muted', false);
+  s += tile('IS 年化（2020-2023）', pct(p.is && p.is.cagr) + ' / ' + pct(p.is && p.is.bench_cagr), clsPct(p.is && p.is.cagr), true);
+  s += tile('OOS 年化（2024-2026）', pct(p.oos && p.oos.cagr) + ' / ' + pct(p.oos && p.oos.bench_cagr), clsPct(p.oos && p.oos.cagr), true);
+  s += tile('3 倍成本年化', pct(p.stress && p.stress.cagr) + ' / ' + pct(p.stress && p.stress.bench_cagr), clsPct(p.stress && p.stress.cagr), true);
   s += '</div>';
 
-  // Layer 1：13 只 ETF 与各自信号（默认折叠）
-  s += '<details class="pf-details"><summary>Layer 1 · 13 只 ETF 与各自信号（当前持有 ' + (p.holdings || 0) + ' 只）</summary>';
-  var legRows = (p.legs || []).map(function(l) {
-    var sc = l.state === 'attack' ? 'st-attack' : (l.state === 'defense' ? 'st-defense' : 'st-neutral');
-    return ['<b>' + l.code + '</b> ' + (l.name || '') + ' <span class="pfbadge ' + sc + '">' + (l.state_text || '') + '</span>',
-      pct(l.weight), pct(l.signal), pct(l.vol),
-      '<span class="' + clsPct(l.total - l.bench_total) + '">' + pct(l.total) + ' vs ' + pct(l.bench_total) + '</span>'];
-  });
-  s += tbl(['标的（自身状态）', '当前权重', '信号', '波动', '单腿策略 vs 持有'], legRows) + '</details>';
+  // Layer 1：标的与持仓（密码解锁后展示）
+  if (detailUnlocked) {
+    s += '<details class="pf-details"><summary>Layer 1 · 标的与持仓（当前持有 ' + (p.holdings || 0) + ' 只）</summary>';
+    var legRows = (p.legs || []).map(function(l) {
+      var sc = l.state === 'attack' ? 'st-attack' : (l.state === 'defense' ? 'st-defense' : 'st-neutral');
+      return ['<b>' + l.code + '</b> ' + (l.name || '') + ' <span class="pfbadge ' + sc + '">' + (l.state_text || '') + '</span>',
+        pct(l.weight), pct(l.signal), pct(l.vol),
+        '<span class="' + clsPct((l.cagr || 0) - (l.bench_cagr || 0)) + '">' + pct(l.cagr || 0) + ' vs ' + pct(l.bench_cagr || 0) + '</span>'];
+    });
+    s += tbl(['标的（自身状态）', '当前权重', '信号', '波动', '策略年化 vs 持有年化'], legRows) + '</details>';
+  }
 
   s += '<div class="pfcols">';
   if (useRegime) {
@@ -270,25 +282,31 @@ function renderPortfolio(p) {
   var cash = Math.max(0, 1 - invested);
   s += '<div class="pfleg" style="border-top:1px solid #1b2740;margin-top:4px;padding-top:4px"><b>现金</b><span>' + pct(cash) + '</span></div>';
   s += '<div class="muted" style="font-size:11px;margin-top:4px">权重合计 ' + pct(invested) + ' + 现金 ' + pct(cash) + ' = 100%</div>';
-  s += '<div class="muted" style="font-size:11px;margin-top:4px">13 只 ETF 各自出信号；信号为 1 的腿按 20 日风险调整动量取前 5 条，等权持有（每条 1/K），不足 5 条就只持这些，全无信号则空仓。</div>';
+  if (detailUnlocked) {
+    s += '<details class="pf-details" style="margin-top:6px"><summary>规则说明</summary><div class="muted" style="font-size:11px;margin-top:4px">13 只 ETF 各自出信号；信号为 1 的腿按 ' + ruleText + ' 取前 ' + (p.max_holdings || '不限') + ' 条，等权持有（每条 1/K），不足 ' + (p.max_holdings || '5') + ' 条就只持这些，全无信号则空仓。</div></details>';
+  }
   s += '</div>';
   s += '</div>';
   // 曲线
   if (p.curve && p.curve.dates && p.curve.dates.length) {
     s += '<div class="ct">组合净值 vs 混合持有（起点=1，含成本）</div><canvas class="lazy-canvas" id="cv-pf" style="height:200px"></canvas>';
   }
-  // 年度收益表
-  var ys = p.yearly || [];
-  if (ys.length) {
-    var rows = ys.map(function(y) { return [y.year, pct(y.strategy), pct(y.bench), pct(y.excess)]; });
-    s += '<details><summary>年度收益（组合 vs 混合持有）</summary>' + tbl(['年份', '组合', '混合持有', '超额'], rows) + '</details>';
-  }
-  // 月度明细（新月份在上）
-  var ms = p.monthly || [];
-  if (ms.length) {
-    var mrows = ms.slice().reverse().map(function(r) { return [r.month, pct(r.strategy), pct(r.bench), pct(r.excess)]; });
-    s += '<details><summary>月度胜率与明细（跑赢基准 ' + (p.month_wins || 0) + '/' + (p.month_total || ms.length) + '，正收益月 ' + (p.month_positive || 0) + '/' + (p.month_total || ms.length) + '）</summary>' +
-      tbl(['月份', '组合', '等权持有', '超额'], mrows) + '</details>';
+  if (detailUnlocked) {
+    // 年度收益表
+    var ys = p.yearly || [];
+    if (ys.length) {
+      var rows = ys.map(function(y) { return [y.year, pct(y.strategy), pct(y.bench), pct(y.excess)]; });
+      s += '<details><summary>年度收益（组合 vs 混合持有）</summary>' + tbl(['年份', '组合', '混合持有', '超额'], rows) + '</details>';
+    }
+    // 月度明细（新月份在上）
+    var ms = p.monthly || [];
+    if (ms.length) {
+      var mrows = ms.slice().reverse().map(function(r) { return [r.month, pct(r.strategy), pct(r.bench), pct(r.excess)]; });
+      s += '<details><summary>月度胜率与明细（跑赢基准 ' + (p.month_wins || 0) + '/' + (p.month_total || ms.length) + '，正收益月 ' + (p.month_positive || 0) + '/' + (p.month_total || ms.length) + '）</summary>' +
+        tbl(['月份', '组合', '等权持有', '超额'], mrows) + '</details>';
+    }
+  } else {
+    s += '<div class="locked-box">🔒 详细规则、年度/月度明细已隐藏（输入密码后查看）</div>';
   }
   s += '</section>';
   return s;
@@ -308,25 +326,25 @@ function renderAsset(a) {
   s += '<div class="aname">' + a.name + ' <span class="acode">' + a.code + '</span></div>';
   s += '<span class="pill">' + a.kind + '</span>';
   s += '<span class="' + onCls + '">当前：' + a.target_text + '</span>';
-  s += '<span class="' + betterCls + '">' + betterText + '</span>';
   s += '<div class="price">' + num(a.close, 3) + '<span class="chg ' + clsPct(a.change_pct) + '">' + pct(a.change_pct) + '</span></div>';
   s += '</div>';
-  s += '<div class="muted" style="font-size:11px">最新 ' + a.date + ' · 跟踪 ' + a.index + ' · 策略 ' + shortName + '（' + a.params + '） · 数据 ' + m.start + ' ~ ' + m.end + '（' + m.days + ' 日）</div>';
+  s += '<div class="muted" style="font-size:11px">最新 ' + a.date + ' · 跟踪 ' + a.index + ' · 数据 ' + m.start + ' ~ ' + m.end + '（' + m.days + ' 日）</div>';
   s += '<div class="compact">';
-  s += tile('策略总收益', pct(m.total), clsPct(m.total), false);
-  s += tile('持有', pct(m.bench_total), clsPct(m.bench_total), false);
-  s += tile('超额', pct(m.excess), clsPct(m.excess), false);
+  s += tile('策略年化', pct(m.cagr), clsPct(m.cagr), false);
+  s += tile('基准年化', pct(m.bench_cagr), clsPct(m.bench_cagr), false);
+  s += tile('年化超额', pct(m.cagr - m.bench_cagr), clsPct(m.cagr - m.bench_cagr), false);
   s += tile('最大回撤', pct(m.mdd), 'muted', false);
   s += tile('夏普', num(m.sharpe, 2), 'muted', false);
   s += tile('月度胜率', a.month_total > 0 ? num(a.month_wins / a.month_total * 100, 1) + '%' : '-', 'muted', false);
   s += '</div>';
-  s += '<details class="asset-details"><summary>展开：曲线 / 分年度 / 参数稳健性 / 分钟校验 / 最近成交</summary>';
+  if (detailUnlocked) {
+  s += '<details class="asset-details"><summary>展开：策略说明 / 曲线 / 年度月度 / 参数稳健性 / 分钟校验 / 最近成交</summary>';
+  s += '<div class="muted" style="font-size:12px;margin:2px 0 6px">策略：' + shortName + '（' + a.params + '）· ' + betterText + '</div>';
 
   s += '<div class="tiles">';
-  s += tile('策略总收益', pct(m.total), clsPct(m.total), false);
-  s += tile('持有总收益', pct(m.bench_total), clsPct(m.bench_total), false);
-  s += tile('超额（策略−持有）', pct(m.excess), clsPct(m.excess), false);
-  s += tile('年化（策略 / 持有）', pct(m.cagr) + ' / ' + pct(m.bench_cagr), clsPct(m.cagr), true);
+  s += tile('策略年化', pct(m.cagr), clsPct(m.cagr), false);
+  s += tile('持有年化', pct(m.bench_cagr), clsPct(m.bench_cagr), false);
+  s += tile('年化超额', pct(m.cagr - m.bench_cagr), clsPct(m.cagr - m.bench_cagr), false);
   s += tile('最大回撤（策略 / 持有）', pct(m.mdd) + ' / ' + pct(m.bench_mdd), 'muted', true);
   s += tile('夏普（策略 / 持有）', num(m.sharpe, 2) + ' / ' + num(m.bench_sharpe, 2), 'muted', false);
   s += tile('Alpha / Beta', pct(m.alpha) + ' / ' + num(m.beta, 2), 'muted', true);
@@ -349,9 +367,9 @@ function renderAsset(a) {
   var nb = a.neighbors || [];
   if (nb.length) {
     var nrows = nb.map(function(r) {
-      return [r.params + (r.current ? ' ★' : ''), pct(r.total), pct(r.cagr), pct(r.mdd), num(r.sharpe, 2), pct(r.oos)];
+      return [r.params + (r.current ? ' ★' : ''), pct(r.cagr), pct(r.mdd), num(r.sharpe, 2)];
     });
-    s += '<details><summary>参数稳健性（同一规则；OOS=2024-01-01 起）</summary>' + tbl(['参数', '总收益', '年化', '最大回撤', '夏普', '2024-2026'], nrows) + '</details>';
+    s += '<details><summary>参数稳健性（同一规则）</summary>' + tbl(['参数', '年化', '最大回撤', '夏普'], nrows) + '</details>';
   }
   var mm = a.minute || [];
   s += '<details>';
@@ -359,12 +377,12 @@ function renderAsset(a) {
     s += '<summary>分钟执行校验（日线信号 + 分钟 bar 成交）</summary>';
     var mrows = mm.map(function(r) {
       return [r.scale + ' 分', r.start + ' ~ ' + r.end,
-        pct(r.daily_total) + ' / ' + pct(r.minute_total),
+        pct(ann(r.daily_total, r.days)) + ' / ' + pct(ann(r.minute_total, r.days)),
         pct(r.daily_mdd) + ' / ' + pct(r.minute_mdd),
         num(r.daily_sharpe, 2) + ' / ' + num(r.minute_sharpe, 2),
         r.daily_trades + ' / ' + r.minute_trades];
     });
-    s += tbl(['周期', '区间', '总收益 日/分钟', '回撤 日/分钟', '夏普 日/分钟', '成交 日/分钟'], mrows) + '</details>';
+    s += tbl(['周期', '区间', '年化 日/分钟', '回撤 日/分钟', '夏普 日/分钟', '成交 日/分钟'], mrows) + '</details>';
   } else {
     s += '<summary>分钟执行校验</summary><div class="muted" style="font-size:12px;margin-top:5px">该标的分钟线源端不完整，只做日线研究。</div></details>';
   }
@@ -377,6 +395,9 @@ function renderAsset(a) {
     s += '<details><summary>最近成交</summary>' + tbl(['日期', '方向', '价格', '股数', '已实现盈亏'], trows) + '</details>';
   }
   s += '</details>';
+  } else {
+    s += '<div class="locked-box">🔒 详细策略信息已隐藏（输入密码后查看策略、曲线与明细）</div>';
+  }
   s += '</section>';
   return s;
 }
@@ -601,6 +622,8 @@ function loadCached() {
 
 function renderSnapshot(data, mode, manual, cached) {
   firstError = null;
+  lastData = data;
+  lastMode = mode;
   var sig = snapshotSig(data);
   var hasCards = !!document.querySelector('#card-portfolio');
   // 数据没变化时不重建 DOM，只更新时间戳，避免打断阅读和闪烁。
@@ -655,6 +678,53 @@ function renderSnapshot(data, mode, manual, cached) {
   }
   var btn = document.getElementById('btn-refresh');
   if (btn) { btn.disabled = false; btn.textContent = '刷新行情'; }
+  updateUnlockUI();
+}
+
+function sha256Hex(str) {
+  var enc = new TextEncoder().encode(str);
+  return crypto.subtle.digest('SHA-256', enc).then(function(buf) {
+    var arr = Array.prototype.slice.call(new Uint8Array(buf));
+    return arr.map(function(b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  });
+}
+
+function updateUnlockUI() {
+  var box = document.getElementById('unlock-box');
+  if (box) {
+    if (detailUnlocked) {
+      box.innerHTML = '<span class="badge live">详情已解锁</span> <button id="btn-lock" type="button">锁定</button>';
+      var lk = document.getElementById('btn-lock');
+      if (lk) lk.addEventListener('click', function() {
+        detailUnlocked = false;
+        try { sessionStorage.removeItem('quantgo_detail_unlocked'); } catch (e) {}
+        lastSig = null;
+        if (lastData) renderSnapshot(lastData, lastMode, false, false);
+      });
+    } else {
+      box.innerHTML = '<input id="pw-input" type="password" placeholder="密码看详情" autocomplete="off"><button id="btn-unlock" type="button">解锁详情</button><span id="pw-msg" class="muted"></span>';
+      var bu = document.getElementById('btn-unlock');
+      if (bu) bu.addEventListener('click', tryUnlock);
+      var inp = document.getElementById('pw-input');
+      if (inp) inp.addEventListener('keydown', function(e) { if (e.key === 'Enter') tryUnlock(); });
+    }
+  }
+  document.querySelectorAll('.protected').forEach(function(el) { el.style.display = detailUnlocked ? '' : 'none'; });
+}
+
+function tryUnlock() {
+  var inp = document.getElementById('pw-input');
+  var msg = document.getElementById('pw-msg');
+  if (!inp || detailUnlocked) return;
+  if (!(window.crypto && crypto.subtle)) { if (msg) msg.textContent = '当前环境不支持密码校验'; return; }
+  sha256Hex(inp.value).then(function(h) {
+    if (h === DETAIL_HASH) {
+      detailUnlocked = true;
+      try { sessionStorage.setItem('quantgo_detail_unlocked', '1'); } catch (e) {}
+      lastSig = null;
+      if (lastData) renderSnapshot(lastData, lastMode, false, false);
+    } else if (msg) { msg.textContent = '密码不对'; }
+  }).catch(function() { if (msg) msg.textContent = '校验失败'; });
 }
 
 function loadLive(manual) {
@@ -692,6 +762,7 @@ function loadSnapshot(manual, liveErr) {
 }
 
 document.getElementById('btn-refresh').addEventListener('click', function() { loadLive(true); });
+updateUnlockUI();
 loadCached();
 loadLive(false);
 // 直连模式下每 5 分钟重算；页面隐藏时跳过，避免浪费流量与打断用户。
