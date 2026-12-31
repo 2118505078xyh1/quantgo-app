@@ -2,8 +2,9 @@ name: Snapshot and deploy web
 
 on:
   schedule:
-    # 每小时 :07 / :37（UTC）跑：避开整点/半点 Actions 高峰，否则定时任务可能被延迟或丢弃。
-    - cron: "7,37 * * * *"
+    # 日线数据每天只需更新一次；每 8 小时跑一次（UTC 00:07 / 08:07 / 16:07，即北京时间 08:07 / 16:07 / 次日 00:07），
+    # 16:07 北京时间这次覆盖 A 股收盘后的最新日线。避开整点高峰，减少 Actions 消耗。
+    - cron: "7 0,8,16 * * *"
   push:
     branches: [main]
   workflow_dispatch:

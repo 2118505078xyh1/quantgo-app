@@ -10,12 +10,12 @@
 
 ## 网页如何更新
 
-- **更新路径**：`.github/workflows/pages.yml` 在 push main、手动触发以及 `schedule`（UTC 每小时 :07 / :37）时，在 GitHub Actions 上运行 `go run ./cmd/snapshot`，生成**脱敏后的** `snapshot.json`（只含组合汇总与当前持仓），并发布 `docs/public.html` 与 `paper_ledger.json` 到 GitHub Pages。
+- **更新路径**：`.github/workflows/pages.yml` 在 push main、手动触发以及 `schedule`（UTC 00:07 / 08:07 / 16:07，即北京时间约 08:07 / 16:07 / 次日 00:07）时，在 GitHub Actions 上运行 `go run ./cmd/snapshot`，生成**脱敏后的** `snapshot.json`（只含组合汇总与当前持仓），并发布 `docs/public.html` 与 `paper_ledger.json` 到 GitHub Pages。
 - 公开页面只读同源 `snapshot.json`，不再在浏览器端加载 `quant.wasm` 或执行策略计算；Actions 生成快照时仍会在服务端做双数据源校验与腾讯 IOPV 溢价检查。
 - **2027 纸面表现自动记录**：`snapshot.paper` 从 `2027-01-01` 起用固定策略自动计算纸面净值/年化/回撤/夏普/月度胜率（数据未到 2027 时显示等待），网页每次打开自动更新，不需要手动记账。
 - **动态前复权**：每次抓取/打开都读取新浪 `hfq.js` 的分红、拆分事件并自动生成前复权因子（`internal/quant/hfq.go`），新发生的除权除息无需改代码；抓取失败时回退到内置静态因子。
 - **持久化模拟盘账本**：Actions 每次运行都会执行 `cmd/paper` 推进 `paper/ledger.json`，有新交易日时自动提交回仓库，并复制为同源 `paper_ledger.json` 供网页展示；账本中的持仓遇到新分红/拆分时自动入账（现金分红计入现金、份额折算调整股数）。
-- GitHub Actions 的 `schedule` 在高峰期可能延迟或丢触发；公开页面按快照时间展示，必要时手动刷新。
+- GitHub Actions 的 `schedule` 在高峰期可能延迟或丢触发；公开页面用 8 小时本地缓存 + 需要时才请求快照，手动刷新可强制拉取。
 
 ## 页面功能
 

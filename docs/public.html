@@ -124,14 +124,28 @@ function render(data){
   var st=document.getElementById('snap-time');if(st)st.textContent='快照时间 '+(data.fetched_at||'—');
   var bd=document.getElementById('live-badge');if(bd)bd.textContent='数据快照 · 自动刷新';
 }
-function load(){
-  var btn=document.getElementById('btn-refresh');if(btn)btn.disabled=true;
-  fetch('snapshot.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(d){render(d);var b=document.getElementById('btn-refresh');if(b){b.disabled=false;b.textContent='刷新'}}).catch(function(e){document.getElementById('snap-time').textContent='读取失败：'+e.message;var b=document.getElementById('btn-refresh');if(b){b.disabled=false;b.textContent='重试'}})
+var CACHE_KEY='quantgo_public_snapshot_v1';
+var CACHE_TTL=8*60*60*1000; // 日线数据 8 小时有效，期间直接用缓存
+function readCache(){
+  try{var raw=localStorage.getItem(CACHE_KEY);if(!raw)return null;var o=JSON.parse(raw);if(!o||!o.data)return null;return o}catch(e){return null}
 }
-var bv=document.getElementById('build-ver');if(bv)bv.textContent='';
-document.getElementById('btn-refresh').addEventListener('click',load);
-load();
-setInterval(function(){if(!document.hidden)load()},60000);
+function writeCache(d){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),data:d}))}catch(e){}}
+function load(force){
+  if(!force){
+    var o=readCache();
+    if(o&&Date.now()-o.t<CACHE_TTL){render(o.data);var bg=document.getElementById('live-badge');if(bg)bg.textContent='缓存快照 · 8 小时内';return}
+  }
+  var btn=document.getElementById('btn-refresh');if(btn)btn.disabled=true;
+  var url=force?('snapshot.json?t='+Date.now()):'snapshot.json';
+  fetch(url,{cache:force?'no-store':'default'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(d){render(d);writeCache(d);var b=document.getElementById('btn-refresh');if(b){b.disabled=false;b.textContent='刷新'}}).catch(function(e){
+    var o=readCache();if(o){render(o.data);var bg=document.getElementById('live-badge');if(bg)bg.textContent='网络失败 · 使用缓存';return}
+    document.getElementById('snap-time').textContent='读取失败：'+e.message;var b=document.getElementById('btn-refresh');if(b){b.disabled=false;b.textContent='重试'}
+  })
+}
+document.getElementById('btn-refresh').addEventListener('click',function(){load(true)});
+load(false);
+// 每 30 分钟检查一次缓存是否过期；过期才请求，未过期不打扰。
+setInterval(function(){if(!document.hidden)load(false)},30*60*1000);
 </script>
 </body>
 </html>
