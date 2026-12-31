@@ -175,7 +175,7 @@ func limitPctOf(code string) float64 {
 
 func premiumFilterCode(code string) bool {
 	switch code {
-	case "513100", "513500", "513030", "513520", "159920", "161226", "501018":
+	case "513100", "513500", "513030", "513520", "161226", "501018":
 		return true
 	}
 	return false

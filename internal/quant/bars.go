@@ -97,7 +97,7 @@ func (a Asset) effectiveTech() TechParams {
 	return TechParams{Rule: "ema", A: 20}
 }
 
-// Assets 研究池：13 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
+// Assets 研究池：12 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
 //
 // 公司行为来自新浪 hfq.js（前复权 = 事件前价格乘以因子）：
 //   - 513100：2022-01-14 份额 1→5（拆分），此前 × 0.2；
@@ -178,11 +178,6 @@ var Assets = []Asset{
 		Tread: &TREADParams{EntryN: 6, TrailPct: 0.08, MaN: 0},
 	},
 	{
-		Code: "159920", Name: "恒生ETF华夏", Kind: "跨境ETF · T+0", Index: "恒生指数",
-		T1: false, Strategy: "ma",
-		MA: &MAParams{N: 180, Hyst: 0},
-	},
-	{
 		Code: "512890", Name: "红利低波ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "中证红利低波动",
 		T1: true, Strategy: "tech",
 		Tech:    &TechParams{Rule: "rsi", A: 21, C: 35, D: 65},
@@ -201,7 +196,7 @@ var Symbols = map[string]string{
 	"513100": "sh513100", "512690": "sh512690",
 	"518880": "sh518880", "161226": "sz161226", "501018": "sh501018",
 	"159985": "sz159985", "513500": "sh513500", "510300": "sh510300",
-	"513030": "sh513030", "513520": "sh513520", "159920": "sz159920",
+	"513030": "sh513030", "513520": "sh513520",
 	"512890": "sh512890", "159915": "sz159915",
 }
 
