@@ -98,6 +98,7 @@ th{color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}
   <div class="srow">
     <span id="snap-time">正在读取行情…</span>
     <span class="badge live" id="live-badge">直连新浪 · 每 5 分钟自动更新</span>
+    <span id="build-ver" class="muted" style="font-size:11px"></span>
     <span id="unlock-box" class="unlock-box"></span>
   </div>
 </header>
@@ -742,7 +743,7 @@ function buildLiveSnapshot() {
   });
 }
 
-var CACHE_KEY = 'quantgo_live_snapshot_v2';
+var CACHE_KEY = 'quantgo_live_snapshot_v3';
 var lastSig = null;
 
 function snapshotSig(data) {
@@ -976,6 +977,8 @@ function loadSnapshot(manual, liveErr) {
 }
 
 document.getElementById('btn-refresh').addEventListener('click', function() { loadLive(true); });
+var bv = document.getElementById('build-ver');
+if (bv) bv.textContent = '构建 ' + (window.QUANT_WASM_VER || 'dev');
 updateUnlockUI();
 loadCached();
 loadLive(false);
