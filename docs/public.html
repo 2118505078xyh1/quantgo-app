@@ -40,6 +40,9 @@ main{padding:16px 16px 24px;display:grid;grid-template-columns:repeat(auto-fit,m
 .pfleg{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;font-variant-numeric:tabular-nums}
 .ct{font-size:11px;color:var(--muted);margin:9px 0 3px}
 canvas{width:100%;display:block;background:#fcfbf7;border-radius:3px;border:1px solid var(--line-soft)}
+.yeargrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;margin-top:6px}
+.ycard{background:var(--tile);border:1px solid var(--line-soft);border-radius:4px;padding:6px 8px}
+.ytitle{font-size:11px;color:var(--muted);margin-bottom:2px}
 .loading{color:var(--muted);padding:40px 0;text-align:center;grid-column:1/-1}
 .foot{padding:0 16px 28px;color:#7a7466;font-size:12px;line-height:1.6;max-width:1200px;margin:0 auto}
 .err{color:var(--red)}
@@ -108,7 +111,7 @@ function render(data){
     tile('OOS 年化（2024-2026）',pct(p.oos&&p.oos.cagr)+' / '+pct(p.oos&&p.oos.bench_cagr),'muted',true)+
     tile('3 倍成本年化',pct(p.stress&&p.stress.cagr),'muted',true)+'</div>'+
     '<div class="pfcols"><div class="pfcol"><h4>当前持仓 '+(p.end||'')+'</h4>'+hold+'</div></div>';
-  if(p.curve&&p.curve.dates&&p.curve.dates.length){s+='<div class="ct">组合净值 vs 基准（起点=1，含成本）</div><canvas id="cv-pf" style="height:200px"></canvas>'}
+  if(p.curve&&p.curve.dates&&p.curve.dates.length){s+='<div class="ct">组合净值 vs 基准（起点=1，含成本）</div><canvas id="cv-pf" style="height:200px"></canvas>';s+='<div class="ct">分年度表现（每年起点=1）</div><div class="yeargrid" id="yeargrid"></div>'}
   s+='</section>';
   // 纸面表现
   var pp=data.paper||{};
@@ -119,7 +122,7 @@ function render(data){
   if(pp.curve&&pp.curve.dates&&pp.curve.dates.length){s+='<div class="ct">纸面净值 vs 基准</div><canvas id="cv-paper" style="height:170px"></canvas>'}
   s+='</section>';
   document.getElementById('root').innerHTML=s;
-  if(p.curve&&p.curve.dates&&p.curve.dates.length)drawChart('cv-pf',[{name:'组合',color:'#1f4e79',data:p.curve.strategy},{name:'基准',color:'#b07a2a',data:p.curve.bench}],p.curve.dates,200);
+  if(p.curve&&p.curve.dates&&p.curve.dates.length){drawChart('cv-pf',[{name:'组合',color:'#1f4e79',data:p.curve.strategy},{name:'基准',color:'#b07a2a',data:p.curve.bench}],p.curve.dates,200);drawYears(p)}
   if(pp.curve&&pp.curve.dates&&pp.curve.dates.length)drawChart('cv-paper',[{name:'纸面',color:'#1f4e79',data:pp.curve.strategy},{name:'基准',color:'#b07a2a',data:pp.curve.bench}],pp.curve.dates,170);
   var st=document.getElementById('snap-time');if(st)st.textContent='快照时间 '+(data.fetched_at||'—');
   var bd=document.getElementById('live-badge');if(bd)bd.textContent='数据快照 · 自动刷新';
@@ -130,6 +133,28 @@ function readCache(){
   try{var raw=localStorage.getItem(CACHE_KEY);if(!raw)return null;var o=JSON.parse(raw);if(!o||!o.data)return null;return o}catch(e){return null}
 }
 function writeCache(d){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),data:d}))}catch(e){}}
+function drawYears(p){
+  var g=document.getElementById('yeargrid'); if(!g) return;
+  var c=p.curve||{}; var ds=c.dates||[], ss=c.strategy||[], bb=c.bench||[];
+  if(!ds.length) return;
+  var years={}; for(var i=0;i<ds.length;i++){var y=String(ds[i]).slice(0,4); if(!years[y]) years[y]={i0:i,i1:i}; years[y].i1=i;}
+  var order=Object.keys(years).sort(); g.innerHTML='';
+  order.forEach(function(y){
+    var r=years[y], a=ss[r.i0], b=bb[r.i0];
+    var sArr=[],bArr=[],dArr=[];
+    for(var i=r.i0;i<=r.i1;i++){dArr.push(ds[i]);sArr.push(a>0?ss[i]/a:1);bArr.push(b>0?bb[i]/b:1)}
+    var retS=a>0?ss[r.i1]/a-1:0, retB=b>0?bb[r.i1]/b-1:0;
+    var card=document.createElement('div'); card.className='ycard';
+    card.innerHTML='<div class="ytitle">'+y+'　组合 '+pct(retS)+'　基准 '+pct(retB)+'</div><canvas id="cv-y-'+y+'" style="height:150px"></canvas>';
+    g.appendChild(card);
+  });
+  order.forEach(function(y){
+    var r=years[y], a=ss[r.i0], b=bb[r.i0];
+    var sArr=[],bArr=[],dArr=[];
+    for(var i=r.i0;i<=r.i1;i++){dArr.push(ds[i]);sArr.push(a>0?ss[i]/a:1);bArr.push(b>0?bb[i]/b:1)}
+    drawChart('cv-y-'+y,[{name:'组合',color:'#1f4e79',data:sArr},{name:'基准',color:'#b07a2a',data:bArr}],dArr,150);
+  });
+}
 function load(force){
   if(!force){
     var o=readCache();
