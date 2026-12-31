@@ -238,7 +238,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 		benchText = "按基准权重持有全部标的"
 	}
 	meta := core.Text{
-		Content: fmt.Sprintf("区间 %s ~ %s（%d 日）· 基准 = %s · 最多同时持有 5 只，等权，可空仓", p.Start, p.End, p.Days, benchText),
+		Content: fmt.Sprintf("区间 %s ~ %s（%d 日）· 基准 = %s · 最多同时持有 6 只，等权，可空仓", p.Start, p.End, p.Days, benchText),
 		Style:   core.Style{FontSize: 11, Color: cMuted},
 	}
 	metricRows := []core.Node{
@@ -311,7 +311,7 @@ func portfolioCard(p quant.PortfolioResult) core.Node {
 	if p.UseRegime {
 		cardChildren = append(cardChildren, section("状态灯历史（最近 30 日）", stateDots...))
 	}
-	cardChildren = append(cardChildren, section("Layer 2 · 等权 + 最多 5 只（下面是年度收益表）", yearNodes...))
+	cardChildren = append(cardChildren, section("Layer 2 · 等权 + 最多 6 只（下面是年度收益表）", yearNodes...))
 	return core.View{
 		TestID: "card-portfolio",
 		Style: core.Style{
