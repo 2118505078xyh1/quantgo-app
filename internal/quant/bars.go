@@ -239,6 +239,9 @@ type RawData struct {
 	Minute    map[string]map[string][]Bar `json:"minute"`
 	// HFQ 新浪 hfq.js 动态公司行为（每次抓取更新，优先于静态 Actions）。
 	HFQ map[string][]HFQEvent `json:"hfq,omitempty"`
+	// Premium 各标的每日开盘前已知的溢价率序列（价格/IOPV 或价格/最新净值 - 1），
+	// 与 Daily 对齐；仅用于溢价过滤研究与模拟盘，缺失时不做过滤。
+	Premium map[string][]float64 `json:"premium,omitempty"`
 }
 
 type rawRow struct {

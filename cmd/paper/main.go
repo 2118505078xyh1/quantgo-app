@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -247,6 +248,7 @@ func applyCorporateActions(l *Ledger, raw quant.RawData, afterDate, uptoDate str
 }
 
 func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.PriceQuote, maxPremium float64) []TradeLog {
+	band := quant.DefaultPortfolioConfig().RebalanceBand
 	// 开盘总权益
 	equityOpen := l.Cash
 	for code, sh := range l.Positions {
@@ -277,6 +279,13 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		target := int(w*equityOpen/(b.Open*float64(lot))) * lot
 		if target < 0 {
 			target = 0
+		}
+		// 与组合回测一致的再平衡容忍带：已持有的腿权重漂移不超过 1 个百分点时不调仓。
+		if w > 0 && l.Positions[code] > 0 && equityOpen > 0 {
+			curW := float64(l.Positions[code]) * b.Open / equityOpen
+			if math.Abs(w-curW) <= band {
+				continue
+			}
 		}
 		o := order{code: code, cur: l.Positions[code], target: target, open: b.Open, limit: limitPctOf(code)}
 		if i > 0 {

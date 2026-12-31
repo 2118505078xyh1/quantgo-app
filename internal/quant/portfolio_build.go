@@ -10,8 +10,9 @@ import (
 //   - 13 只 ETF 各自用自己的策略信号（0/1）；
 //   - 组合层：信号为 1 的腿里，按过去 10 日「风险调整动量」（10 日收益 / 20 日波动）
 //     从强到弱取前 6 条，等权持有（每条 1/K）；不足 6 条就只持这些，全无信号则空仓；
-//   - 组合年化波动目标 25%：用截至前一日的组合收益波动计算缩放，波动超过 25% 时按比例降仓
-//     （不降年化前提下压低回撤；状态层 UseRegime 仍关闭）。
+//   - 组合年化波动目标 25%：用截至前一日的组合收益波动计算缩放，波动超过 25% 时按比例降仓；
+//   - 再平衡容忍带 1%：已持有腿的权重漂移不超过 1 个百分点时不调仓，新进/退出立即执行；
+//   - 状态层 UseRegime 仍关闭。
 func DefaultPortfolioConfig() PortfolioConfig {
 	return PortfolioConfig{
 		Regime: RegimeConfig{
@@ -25,6 +26,7 @@ func DefaultPortfolioConfig() PortfolioConfig {
 		MaxHoldings:    6,
 		RankN:          10,
 		RenormHoldings: true,
+		RebalanceBand:  0.01, // 持仓权重漂移 ≤1 个百分点不调仓，降低碎单与最低佣金消耗
 		Cash:           DefaultOptions(false).Cash,
 	}
 }
@@ -52,9 +54,13 @@ func BuildPortfolioWith(raw RawData, cfg PortfolioConfig) (*PortfolioResult, err
 			return nil, err
 		}
 		opt := a.Options()
+		prem := raw.Premium[a.Code]
+		if len(prem) != len(bars) {
+			prem = nil
+		}
 		legs = append(legs, PortfolioLeg{
 			Code: a.Code, Name: a.Name, Bars: bars, Closes: closes, Signal: sig,
-			Opt: opt,
+			Opt: opt, Premium: prem,
 		})
 	}
 	cfg.Legs = legs

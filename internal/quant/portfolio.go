@@ -112,6 +112,8 @@ type PortfolioLeg struct {
 	Signal []float64
 	// Opt 该腿的成本与规则（佣金、滑点、冲击、整手、涨跌停、量限、T+1）。
 	Opt Options
+	// Premium 与 Bars 等长的溢价率序列（第 i 根为第 i 日开盘前已知的溢价率；nil=无数据）。
+	Premium []float64
 }
 
 // PortfolioConfig 组合参数。
@@ -150,6 +152,15 @@ type PortfolioConfig struct {
 	Start string
 	// CostMult 成本倍数（压力测试用；1 = 正常）。
 	CostMult float64
+	// RebalanceBand 权重漂移容忍带（0 = 每天精确再平衡）；>0 时已持有腿仅在
+	// |目标权重 - 当前权重| > RebalanceBand 时才调仓；新进/退出仍立即执行。
+	RebalanceBand float64
+	// RebalanceEvery 每隔 N 个交易日再平衡一次已持有腿（<=1 = 每天）；期间只处理新进/退出。
+	RebalanceEvery int
+	// MaxPremium >0 时启用溢价过滤（QDII/LOF 高溢价不买/剔除）；0 = 关闭。
+	MaxPremium float64
+	// PremiumMode 溢价过滤方式："skip"（仅跳过买入，已有持仓保留）、"exclude"（高溢价直接从选择池剔除）。
+	PremiumMode string
 }
 
 // PortfolioLegResult 单腿在组合里的状态与绩效。
@@ -211,6 +222,9 @@ type PortfolioResult struct {
 	// LatestWeights 最新交易日收盘后、下一交易日开盘执行的目标权重（与 Legs 同序）。
 	LatestWeights []float64 `json:"latest_weights"`
 	StateSeries   []Regime  `json:"state_series"`
+	// Trades 换仓次数；Turnover 年化换手率（成交额 / 平均净值 / 年）。
+	Trades   int     `json:"trades"`
+	Turnover float64 `json:"turnover"`
 	// Error 构建失败时的说明（正常为空）。
 	Error string `json:"error,omitempty"`
 }
@@ -309,7 +323,15 @@ type pfLegData struct {
 	bars       []Bar
 	cl         []float64
 	sig        []float64
+	prem       []float64
 	opt        Options
+}
+
+func premAt(p *pfLegData, i int) float64 {
+	if p == nil || i < 0 || i >= len(p.prem) || len(p.prem) != len(p.bars) {
+		return 0
+	}
+	return p.prem[i]
 }
 
 // pfPrep 把各腿裁到公共交易日轴（缺腿的日期整体剔除）。
@@ -337,9 +359,13 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 		if si >= len(l.Bars)-1 {
 			return nil, nil, fmt.Errorf("%s: 起始日 %s 之后数据不足", l.Code, start)
 		}
+		var prem []float64
+		if len(l.Premium) == len(l.Bars) {
+			prem = l.Premium[si:]
+		}
 		p := &pfLegData{
 			code: l.Code, name: l.Name,
-			bars: l.Bars[si:], cl: l.Closes[si:], sig: l.Signal[si:],
+			bars: l.Bars[si:], cl: l.Closes[si:], sig: l.Signal[si:], prem: prem,
 			opt: l.Opt,
 		}
 		if p.opt.Cash <= 0 {
@@ -376,20 +402,28 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 		keep := make([]Bar, 0, len(p.bars))
 		kc := make([]float64, 0, len(p.bars))
 		ks := make([]float64, 0, len(p.bars))
+		kp := make([]float64, 0, len(p.bars))
+		hasPrem := len(p.prem) == len(p.bars)
 		for i, b := range p.bars {
 			if common[b.Date] {
 				keep = append(keep, b)
 				kc = append(kc, p.cl[i])
 				ks = append(ks, p.sig[i])
+				if hasPrem {
+					kp = append(kp, p.prem[i])
+				}
 			}
 		}
 		p.bars, p.cl, p.sig = keep, kc, ks
+		if hasPrem {
+			p.prem = kp
+		}
 	}
 	return legs, dates, nil
 }
 
 // pfSimulate 组合层面的撮合回测：一个现金账户 + 每腿持仓。
-func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, bench []float64, weights [][]float64, states []Regime, trades int, baseW, next []float64) {
+func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, bench []float64, weights [][]float64, states []Regime, trades int, turnover float64, baseW, next []float64) {
 	cash := cfg.Cash
 	if cash <= 0 {
 		cash = DefaultOptions(false).Cash
@@ -534,6 +568,9 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 		activeCount := 0
 		for li := range legs {
 			if i > 0 && legs[li].sig[i-1] > 0 {
+				if cfg.MaxPremium > 0 && cfg.PremiumMode == "exclude" && premAt(legs[li], i) > cfg.MaxPremium {
+					continue
+				}
 				active[li] = true
 				activeCount++
 			}
@@ -752,6 +789,26 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 				if targetShares < 0 {
 					targetShares = 0
 				}
+				// 溢价过滤（skip 模式）：高溢价时只跳过买入，已有持仓/卖出不受影响。
+				if cfg.MaxPremium > 0 && cfg.PremiumMode != "exclude" && targetShares > shares[li] && premAt(p, i) > cfg.MaxPremium {
+					targetShares = shares[li]
+				}
+				// 换手控制：新进/退出立即执行；已持有的腿仅在再平衡日且漂移超过容忍带时调仓。
+				if shares[li] > 0 && tgt[li] > 0 && targetShares != shares[li] {
+					skip := false
+					if cfg.RebalanceEvery > 1 && i%cfg.RebalanceEvery != 0 {
+						skip = true
+					}
+					if cfg.RebalanceBand > 0 && eqOpen > 0 {
+						curW := float64(shares[li]) * op / eqOpen
+						if math.Abs(tgt[li]-curW) <= cfg.RebalanceBand {
+							skip = true
+						}
+					}
+					if skip {
+						targetShares = shares[li]
+					}
+				}
 				o.delta = targetShares - shares[li]
 				o.prevClose, o.turnover, o.volCap = prevClose, turnover, volCap
 			}
@@ -789,6 +846,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 				continue
 			}
 			cash += float64(sh)*px - fee
+			turnover += float64(sh) * px
 			shares[o.li] -= sh
 			trades++
 		}
@@ -816,6 +874,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 					continue
 				}
 				cash -= need
+				turnover += float64(sh) * px
 				shares[o.li] += sh
 				locked[o.li] += sh
 				trades++
@@ -842,7 +901,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 	// 最新收盘后的下一交易日目标权重（不参与回测撮合，只用于展示与模拟盘次日委托）。
 	nextTgt, _ := computeTarget(n)
 	next = nextTgt
-	return nav, bench, weights, states, trades, baseW, next
+	return nav, bench, weights, states, trades, turnover, baseW, next
 }
 
 // pfBaseWeights 计算基准权重（Layer 4 的基准混合持有）：等权模式用 1/N，其余用全样本逆波动。
@@ -957,7 +1016,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			p.opt.MinCommission *= cfg.CostMult
 		}
 	}
-	nav, bench, weights, states, _, _, next := pfSimulate(cfg, legs, dates)
+	nav, bench, weights, states, trades, turnover, _, next := pfSimulate(cfg, legs, dates)
 
 	res := &Result{Dates: dates, NAV: nav, BenchNAV: bench}
 	m := ComputeMetrics(res, cfg.Cash)
@@ -974,6 +1033,17 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	out.StateText = out.State.Text()
 	out.Budget = cfg.Regime.Budget(out.State)
 	out.MaxHoldings = cfg.MaxHoldings
+	out.Trades = trades
+	avgNAV := 0.0
+	for _, v := range nav {
+		avgNAV += v
+	}
+	if len(nav) > 0 {
+		avgNAV /= float64(len(nav))
+	}
+	if years := float64(len(nav)-1) / 244.0; avgNAV > 0 && years > 0 {
+		out.Turnover = turnover / avgNAV / years
+	}
 	{
 		peak := 0.0
 		for _, v := range nav {
@@ -1068,7 +1138,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 		p.opt.ImpactCoeff *= 3
 		p.opt.MinCommission *= 3
 	}
-	sNav, sBench, _, _, _, _, _ := pfSimulate(stressCfg, sLegs, sDates)
+	sNav, sBench, _, _, _, _, _, _ := pfSimulate(stressCfg, sLegs, sDates)
 	out.Stress = ComputeMetrics(&Result{Dates: sDates, NAV: sNav, BenchNAV: sBench}, cfg.Cash)
 
 	// 权重历史：每月一条

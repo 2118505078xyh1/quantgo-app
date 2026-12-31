@@ -260,7 +260,7 @@ func TestPortfolioMaxHoldings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, weights, _, _, _, _ := pfSimulate(cfg, legs, dates)
+	_, _, weights, _, _, _, _, _ := pfSimulate(cfg, legs, dates)
 	for i, w := range weights {
 		cnt, sum := 0, 0.0
 		for _, x := range w {
@@ -284,7 +284,7 @@ func TestPortfolioMaxHoldings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, weights, _, _, _, _ = pfSimulate(cfg, legs, dates)
+	_, _, weights, _, _, _, _, _ = pfSimulate(cfg, legs, dates)
 	for i, w := range weights {
 		for _, x := range w {
 			if x != 0 {
@@ -320,7 +320,7 @@ func TestPortfolioNextWeightsUsesLatestClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, weights, _, _, _, next := pfSimulate(cfg, legs, dates)
+	_, _, weights, _, _, _, _, next := pfSimulate(cfg, legs, dates)
 	lastExec := weights[len(weights)-1]
 	if math.Abs(lastExec[0]-0.5) > 1e-9 || math.Abs(lastExec[1]-0.5) > 1e-9 {
 		t.Fatalf("最后一日开盘执行权重应基于前一日信号（各 0.5），得到 %v", lastExec)
@@ -363,5 +363,44 @@ func TestCorrelation(t *testing.T) {
 	}
 	if got := correlation([]float64{1}, []float64{1}); got != 0 {
 		t.Errorf("样本不足应为 0，得到 %v", got)
+	}
+}
+
+// TestPortfolioRebalanceBand 再平衡容忍带：权重漂移未超阈值时不调仓，但新进/退出仍执行。
+func TestPortfolioRebalanceBand(t *testing.T) {
+	mk := func(code string, step float64) PortfolioLeg {
+		b := flatBars(150, 1.0, step, "2024-01-01")
+		cl := make([]float64, len(b))
+		sig := make([]float64, len(b))
+		for j := range b {
+			cl[j] = b[j].Close
+			sig[j] = 1
+		}
+		opt := DefaultOptions(false)
+		opt.Cash = 1_000_000
+		return PortfolioLeg{Code: code, Name: code, Bars: b, Closes: cl, Signal: sig, Opt: opt}
+	}
+	legsIn := []PortfolioLeg{mk("A", 0.003), mk("B", 0.001)}
+	baseCfg := PortfolioConfig{
+		Legs: legsIn, Regime: DefaultRegimeConfig(), MaxHoldings: 2, RankN: 10, RenormHoldings: true,
+		Cash: 1_000_000, Start: "2024-01-01",
+	}
+	prep := func(band float64) (int, int) {
+		cfg := baseCfg
+		cfg.RebalanceBand = band
+		legs, dates, err := pfPrepare(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, _, _, trades, _, _, _ := pfSimulate(cfg, legs, dates)
+		return trades, len(dates)
+	}
+	tExact, _ := prep(0)
+	tBand, _ := prep(0.10)
+	if tExact == 0 {
+		t.Fatal("精确再平衡应有成交")
+	}
+	if tBand >= tExact {
+		t.Fatalf("容忍带应减少调仓次数：exact=%d band=%d", tExact, tBand)
 	}
 }
