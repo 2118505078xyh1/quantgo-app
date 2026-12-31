@@ -17,7 +17,7 @@ type Action struct {
 }
 
 // ResearchStart 统一回测起点：指标仍用更早的数据预热，净值只从这一天之后计算。
-const ResearchStart = "2020-01-02"
+const ResearchStart = "2021-01-01"
 
 // Asset 一只研究标的。
 type Asset struct {
@@ -97,7 +97,7 @@ func (a Asset) effectiveTech() TechParams {
 	return TechParams{Rule: "ema", A: 20}
 }
 
-// Assets 研究池：13 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
+// Assets 研究池：14 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
 //
 // 公司行为来自新浪 hfq.js（前复权 = 事件前价格乘以因子）：
 //   - 513100：2022-01-14 份额 1→5（拆分），此前 × 0.2；
@@ -108,7 +108,7 @@ func (a Asset) effectiveTech() TechParams {
 //   - 510300：历年分红按除息日收盘折算（2019-01-16 起共 8 次，因子约 0.9747~0.9871）。
 //
 // 「小麦」没有对应的 A 股期货 ETF：用豆粕 ETF（159985，农产品期货）作为农产品腿替代；
-// 粮食 ETF（159587 等）是粮食产业股票指数，且 2024-08 才上市，不满足 2020 起算。
+// 粮食 ETF（159587 等）是粮食产业股票指数，且 2024-08 才上市，不满足 2021 起算。
 var Assets = []Asset{
 	{
 		Code: "513100", Name: "纳指ETF国泰", Kind: "跨境ETF · T+0", Index: "纳斯达克100",
@@ -199,6 +199,22 @@ var Assets = []Asset{
 			{Before: "2026-07-06", Factor: 0.5},
 		},
 	},
+	{
+		// 新浪日线从 2020-03-02 开始，满足 2021-01-01 起算（此前预热 2020-03~12）。
+		Code: "515220", Name: "煤炭ETF国泰", Kind: "股票型ETF · T+1", Index: "中证煤炭",
+		T1: true, Strategy: "tech",
+		Tech: &TechParams{Rule: "cci", A: 20, C: -150, D: 150},
+		// 历年分红与 2024-04-12 份额 1→2（静态兜底；正常走动态 hfq）。
+		Actions: []Action{
+			{Before: "2021-12-27", Factor: 0.961594},
+			{Before: "2022-12-27", Factor: 0.982063},
+			{Before: "2023-12-28", Factor: 0.978696},
+			{Before: "2024-04-12", Factor: 0.5},
+			{Before: "2024-12-24", Factor: 0.961637},
+			{Before: "2025-12-24", Factor: 0.962894},
+			{Before: "2026-12-31", Factor: 0.980328},
+		},
+	},
 }
 
 // Symbols 代码 -> 新浪符号。
@@ -208,6 +224,7 @@ var Symbols = map[string]string{
 	"159985": "sz159985", "513500": "sh513500", "510300": "sh510300",
 	"513030": "sh513030", "513520": "sh513520",
 	"512890": "sh512890", "159915": "sz159915", "515880": "sh515880",
+	"515220": "sh515220",
 }
 
 // Bar 一根 K 线。Date 日线为 YYYY-MM-DD，分钟线为 YYYY-MM-DD HH:MM:SS。

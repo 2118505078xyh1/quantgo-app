@@ -8,7 +8,7 @@ import (
 
 // 组合框架（简化为两层）：
 //
-//	Layer 1 标的与信号：13 只 ETF 各自用自己的策略输出 0/1 信号；
+//	Layer 1 标的与信号：14 只 ETF 各自用自己的策略输出 0/1 信号；
 //	Layer 2 组合：信号为 1 的腿按风险调整动量选前 MaxHoldings 只，等权持有（可空仓）；
 //	              可选叠加状态层风险预算与组合波动目标（默认关闭）。
 //
@@ -1049,7 +1049,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	}
 
 	// IS / OOS
-	out.IS = sliceMetrics(res, cfg.Cash, "2020-01-01", "2024-01-01")
+	out.IS = sliceMetrics(res, cfg.Cash, "2021-01-01", "2024-01-01")
 	out.OOS = sliceMetrics(res, cfg.Cash, "2024-01-01", "2100-01-01")
 
 	// 成本压力（3 倍）

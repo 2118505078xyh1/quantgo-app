@@ -4,7 +4,7 @@
 //
 //	go run ./cmd/strategysearch -top 10 -out search.json
 //
-// 搜索范围（全部在 quant 内核里用同一套撮合口径回测，2020-01-02 起）：
+// 搜索范围（全部在 quant 内核里用同一套撮合口径回测，2021-01-01 起）：
 //   - 长期持有
 //   - TREAD：EntryN(5~60) / TrailPct / MA 过滤
 //   - MACD0 + 波动率闸门（及纯 MACD0）

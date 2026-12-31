@@ -7,7 +7,7 @@ import (
 // DefaultPortfolioConfig 组合层的默认配置（无主攻/分散滑块，自由分配）。
 //
 // 规则（简化成两层：标的与信号 → 组合）：
-//   - 13 只 ETF 各自用自己的策略信号（0/1）；
+//   - 14 只 ETF 各自用自己的策略信号（0/1）；
 //   - 组合层：信号为 1 的腿里，按过去 20 日「风险调整动量」（20 日收益 / 20 日波动）
 //     从强到弱取前 5 条，等权持有（每条 1/K）；不足 5 条就只持这些，全无信号则空仓；
 //   - 不设固定主攻/分散预算、不叠加状态层与组合波动目标（实测这两者对这套
@@ -29,7 +29,7 @@ func DefaultPortfolioConfig() PortfolioConfig {
 	}
 }
 
-// BuildPortfolio 从原始行情构建组合（13 只 ETF 各自策略信号，统一选强、等权持有）。
+// BuildPortfolio 从原始行情构建组合（14 只 ETF 各自策略信号，统一选强、等权持有）。
 func BuildPortfolio(raw RawData) (*PortfolioResult, error) {
 	return BuildPortfolioWith(raw, DefaultPortfolioConfig())
 }
