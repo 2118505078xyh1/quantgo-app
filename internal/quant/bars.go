@@ -97,7 +97,7 @@ func (a Asset) effectiveTech() TechParams {
 	return TechParams{Rule: "ema", A: 20}
 }
 
-// Assets 研究池：12 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
+// Assets 研究池：13 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
 //
 // 公司行为来自新浪 hfq.js（前复权 = 事件前价格乘以因子）：
 //   - 513100：2022-01-14 份额 1→5（拆分），此前 × 0.2；
@@ -189,6 +189,16 @@ var Assets = []Asset{
 		T1: true, LimitPct: 0.20, Strategy: "dualma",
 		DualMA: &DualMAParams{Fast: 8, Slow: 30},
 	},
+	{
+		Code: "515880", Name: "通信ETF国泰", Kind: "股票型ETF · T+1", Index: "中证全指通信设备",
+		T1: true, Strategy: "dualma",
+		DualMA: &DualMAParams{Fast: 8, Slow: 40},
+		// 2026-02-03 份额 1→3、2026-07-06 份额 3→6（静态兜底；正常走动态 hfq）。
+		Actions: []Action{
+			{Before: "2026-02-03", Factor: 1.0 / 3.0},
+			{Before: "2026-07-06", Factor: 0.5},
+		},
+	},
 }
 
 // Symbols 代码 -> 新浪符号。
@@ -197,7 +207,7 @@ var Symbols = map[string]string{
 	"518880": "sh518880", "161226": "sz161226", "501018": "sh501018",
 	"159985": "sz159985", "513500": "sh513500", "510300": "sh510300",
 	"513030": "sh513030", "513520": "sh513520",
-	"512890": "sh512890", "159915": "sz159915",
+	"512890": "sh512890", "159915": "sz159915", "515880": "sh515880",
 }
 
 // Bar 一根 K 线。Date 日线为 YYYY-MM-DD，分钟线为 YYYY-MM-DD HH:MM:SS。
