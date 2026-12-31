@@ -48,7 +48,9 @@ func main() {
 			fmt.Printf("溢价提示 %s: 价格 %.3f / IOPV %.3f = %+.1f%%\n", q.Code, q.Price, q.IOPV, q.Premium*100)
 		}
 	}
-	data, err := json.MarshalIndent(snap, "", "  ")
+	// 公开快照脱敏：不输出每只标的的策略名/参数/信号/明细，只保留组合汇总与当前持仓。
+	pub := publicSnapshot(snap)
+	data, err := json.MarshalIndent(pub, "", "  ")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "JSON 编码失败：", err)
 		os.Exit(1)
@@ -61,9 +63,33 @@ func main() {
 		fmt.Fprintln(os.Stderr, "写入失败：", err)
 		os.Exit(1)
 	}
-	for _, a := range snap.Assets {
-		fmt.Printf("%s %s 策略=%s 收益=%.2f%% 基准=%.2f%% 当前=%s 截止=%s\n",
-			a.Code, a.Name, a.StrategyName, a.Metrics.Total*100, a.Metrics.BenchTotal*100, a.TargetText, a.Date)
-	}
+	fmt.Printf("资产 %d 只，组合年化 %.2f%%，最大回撤 %.2f%%\n", len(snap.Assets), snap.Portfolio.Metrics.CAGR*100, snap.Portfolio.Metrics.MDD*100)
 	fmt.Printf("已写入 %s（%d 字节，快照时间 %s）\n", *out, len(data), snap.FetchedAt)
+}
+
+// publicSnapshot 生成可公开的脱敏快照：删除单标的策略细节、历史权重与规则参数。
+func publicSnapshot(snap quant.Snapshot) map[string]any {
+	raw, _ := json.Marshal(snap)
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	delete(m, "assets")
+	delete(m, "quotes")
+	delete(m, "source_checks")
+	if p, ok := m["portfolio"].(map[string]any); ok {
+		for _, k := range []string{"weights", "state", "state_text", "budget", "vol_target", "use_regime", "weight_mode", "rank_mode", "rank_n", "max_holdings", "holdings", "yearly", "monthly", "state_series"} {
+			delete(p, k)
+		}
+		if legs, ok := p["legs"].([]any); ok {
+			for _, lv := range legs {
+				if lm, ok := lv.(map[string]any); ok {
+					for k := range lm {
+						if k != "code" && k != "name" && k != "weight" {
+							delete(lm, k)
+						}
+					}
+				}
+			}
+		}
+	}
+	return m
 }

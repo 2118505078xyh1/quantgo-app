@@ -38,7 +38,15 @@ func TestAdjustDaily(t *testing.T) {
 		{Date: "2021-12-31", Open: 0.976, High: 0.976, Low: 0.965, Close: 0.965},
 		{Date: "2022-01-04", Open: 0.953, High: 0.953, Low: 0.953, Close: 0.953},
 	}
-	adj := AdjustDaily(bars, Assets[1].Actions) // 512690
+	find := func(code string) Asset {
+		for _, a := range Assets {
+			if a.Code == code {
+				return a
+			}
+		}
+		return Asset{}
+	}
+	adj := AdjustDaily(bars, find("512690").Actions)
 	// 拆分：2021-05-14 调整后 = 2.644*0.5*divFactor；2021-05-17 = 1.375*divFactor → 约 +4.0%
 	rSplit := adj[1].Close/adj[0].Close - 1
 	if math.Abs(rSplit-0.0401) > 0.002 {
@@ -54,7 +62,7 @@ func TestAdjustDaily(t *testing.T) {
 	}
 	// 513100 拆分：2022-01-14 前 ×0.2
 	b2 := []Bar{{Date: "2022-01-13", Open: 5.1, High: 5.1, Low: 5.1, Close: 5.1}, {Date: "2022-01-14", Open: 1.01, High: 1.01, Low: 1.01, Close: 1.015}}
-	a2 := AdjustDaily(b2, Assets[0].Actions)
+	a2 := AdjustDaily(b2, find("513100").Actions)
 	if r := a2[1].Close/a2[0].Close - 1; math.Abs(r-(-0.0049)) > 0.002 {
 		t.Errorf("513100 拆分日调整后收益=%.4f", r)
 	}

@@ -757,8 +757,11 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			}
 			orders[li] = o
 		}
+		// 执行顺序按代码固定，保证回测结果不随 Assets 排列顺序变化（撮合细节只受标的本身影响）。
+		exec := append([]order(nil), orders...)
+		sort.SliceStable(exec, func(i, j int) bool { return legs[exec[i].li].code < legs[exec[j].li].code })
 		// 先卖
-		for _, o := range orders {
+		for _, o := range exec {
 			if o.op <= 0 || o.delta >= 0 {
 				continue
 			}
@@ -790,7 +793,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			trades++
 		}
 		// 再买
-		for _, o := range orders {
+		for _, o := range exec {
 			if o.op <= 0 || o.delta <= 0 {
 				continue
 			}

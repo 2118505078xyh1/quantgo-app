@@ -31,15 +31,11 @@ jobs:
         run: |
           mkdir -p web-dist
           go run ./cmd/snapshot -out web-dist/snapshot.json
-      - name: Build wasm for live browser compute
-        run: |
-          cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" web-dist/wasm_exec.js
-          GOOS=js GOARCH=wasm go build -ldflags="-s -w" -o web-dist/quant.wasm ./cmd/wasm
       - name: Update persistent paper ledger
         # 行情抖动/推送冲突不应阻断网页部署；账本更新失败时本次仍部署上一版账本。
         continue-on-error: true
         run: |
-          go run ./cmd/paper -cash 100000 -ledger paper/ledger.json
+          go run ./cmd/paper -cash 100000 -ledger paper/ledger.json > /dev/null
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if ! git diff --quiet -- paper/ledger.json; then
@@ -55,8 +51,7 @@ jobs:
           fi
       - name: Assemble static site
         run: |
-          cp docs/index.html web-dist/index.html
-          sed -i "s/__WASM_VER__/${GITHUB_SHA::7}/g" web-dist/index.html
+          cp docs/public.html web-dist/index.html
           cp paper/ledger.json web-dist/paper_ledger.json
           touch web-dist/.nojekyll
       - name: Upload Pages artifact

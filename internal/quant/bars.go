@@ -109,12 +109,6 @@ func (a Asset) effectiveTech() TechParams {
 //
 var Assets = []Asset{
 	{
-		Code: "513100", Name: "纳指ETF国泰", Kind: "跨境ETF · T+0", Index: "纳斯达克100",
-		T1: false, Strategy: "tread",
-		Tread:   &TREADParams{EntryN: 15, TrailPct: 0.04, MaN: 50},
-		Actions: []Action{{Before: "2022-01-14", Factor: 0.2}},
-	},
-	{
 		Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
 		T1: true, Strategy: "macd0vol",
 		MACD: &Params{Fast: 6, Slow: 20, Signal: 5},
@@ -124,27 +118,6 @@ var Assets = []Asset{
 			{Before: "2021-12-31", Factor: 0.965 / (0.965 + 0.35)},
 		},
 		MinuteScales: []int{60, 30},
-	},
-	{
-		Code: "518880", Name: "黄金ETF华安", Kind: "商品ETF · T+0", Index: "上海金",
-		T1: false, Strategy: "tread",
-		Tread: &TREADParams{EntryN: 8, TrailPct: 0.05, MaN: 50},
-	},
-	{
-		Code: "161226", Name: "国投白银LOF", Kind: "商品LOF · T+1", Index: "白银期货",
-		T1: true, Strategy: "tread",
-		Tread: &TREADParams{EntryN: 5, TrailPct: 0.06, MaN: 50},
-	},
-	{
-		Code: "501018", Name: "南方原油LOF", Kind: "商品LOF · T+1", Index: "国际原油",
-		T1: true, Strategy: "dualma",
-		DualMA: &DualMAParams{Fast: 15, Slow: 18},
-	},
-	{
-		Code: "513500", Name: "标普500ETF博时", Kind: "跨境ETF · T+0", Index: "标普500",
-		T1: false, Strategy: "tread",
-		Tread:   &TREADParams{EntryN: 12, TrailPct: 0.04, MaN: 0},
-		Actions: []Action{{Before: "2022-03-30", Factor: 0.5}},
 	},
 	{
 		Code: "510300", Name: "沪深300ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "沪深300",
@@ -160,16 +133,6 @@ var Assets = []Asset{
 			{Before: "2025-06-18", Factor: 0.977956},
 			{Before: "2026-01-19", Factor: 0.974697},
 		},
-	},
-	{
-		Code: "513030", Name: "德国ETF华安", Kind: "跨境ETF · T+0", Index: "德国DAX",
-		T1: false, Strategy: "tech",
-		Tech: &TechParams{Rule: "wr", A: 30, C: -85, D: -15},
-	},
-	{
-		Code: "513520", Name: "日经ETF华夏", Kind: "跨境ETF · T+0", Index: "日经225",
-		T1: false, Strategy: "tread",
-		Tread: &TREADParams{EntryN: 6, TrailPct: 0.08, MaN: 200},
 	},
 	{
 		Code: "512890", Name: "红利低波ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "中证红利低波动",
@@ -208,6 +171,43 @@ var Assets = []Asset{
 			{Before: "2025-12-24", Factor: 0.962894},
 			{Before: "2026-12-31", Factor: 0.980328},
 		},
+	},
+	{
+		Code: "513100", Name: "纳指ETF国泰", Kind: "跨境ETF · T+0", Index: "纳斯达克100",
+		T1: false, Strategy: "tread",
+		Tread:   &TREADParams{EntryN: 15, TrailPct: 0.04, MaN: 50},
+		Actions: []Action{{Before: "2022-01-14", Factor: 0.2}},
+	},
+	{
+		Code: "513500", Name: "标普500ETF博时", Kind: "跨境ETF · T+0", Index: "标普500",
+		T1: false, Strategy: "tread",
+		Tread:   &TREADParams{EntryN: 12, TrailPct: 0.04, MaN: 0},
+		Actions: []Action{{Before: "2022-03-30", Factor: 0.5}},
+	},
+	{
+		Code: "513030", Name: "德国ETF华安", Kind: "跨境ETF · T+0", Index: "德国DAX",
+		T1: false, Strategy: "tech",
+		Tech: &TechParams{Rule: "wr", A: 30, C: -85, D: -15},
+	},
+	{
+		Code: "513520", Name: "日经ETF华夏", Kind: "跨境ETF · T+0", Index: "日经225",
+		T1: false, Strategy: "tread",
+		Tread: &TREADParams{EntryN: 6, TrailPct: 0.08, MaN: 200},
+	},
+	{
+		Code: "518880", Name: "黄金ETF华安", Kind: "商品ETF · T+0", Index: "上海金",
+		T1: false, Strategy: "tread",
+		Tread: &TREADParams{EntryN: 8, TrailPct: 0.05, MaN: 50},
+	},
+	{
+		Code: "161226", Name: "国投白银LOF", Kind: "商品LOF · T+1", Index: "白银期货",
+		T1: true, Strategy: "tread",
+		Tread: &TREADParams{EntryN: 5, TrailPct: 0.06, MaN: 50},
+	},
+	{
+		Code: "501018", Name: "南方原油LOF", Kind: "商品LOF · T+1", Index: "国际原油",
+		T1: true, Strategy: "dualma",
+		DualMA: &DualMAParams{Fast: 15, Slow: 18},
 	},
 }
 

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantGo · 多资产 ETF 组合看板</title>
+<meta name="description" content="多资产 ETF 组合汇总看板。">
+<meta name="theme-color" content="#f3f1ea">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23f3f1ea'/%3E%3Cpath d='M6 23l6-7 5 3 9-12 3 3-11 15-6-3-5 6z' fill='%231f4e79'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f3f1ea;--card:#fffefb;--line:#d8d3c7;--line-soft:#e9e5dc;--tile:#f7f5ef;--text:#1f2a37;--muted:#6b7280;--accent:#1f4e79;--gold:#9a6b1f;--red:#c0392b;--green:#1e7e4f;--serif:"Noto Serif SC","Source Han Serif SC","Songti SC",SimSun,Georgia,serif;--sans:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+header{padding:16px 18px 12px;border-bottom:2px solid var(--accent);background:rgba(255,253,248,.96);position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+.hrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.brand{font-family:var(--serif);font-size:21px;font-weight:700;color:var(--accent);letter-spacing:.5px}
+.brand span{color:var(--gold);font-weight:600;font-size:14px;margin-left:4px}
+.sub{color:var(--muted);font-size:12px;flex:1 1 240px}
+button{background:#fff;color:var(--text);border:1px solid var(--line);border-radius:4px;padding:5px 11px;font-size:12px;cursor:pointer;font-family:var(--sans)}
+button:hover{background:#f5f2ea;border-color:#b9b2a2}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.srow{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:12px;margin-top:6px;align-items:center}
+.badge{display:inline-block;padding:1px 8px;border-radius:3px;font-size:11px;border:1px solid var(--line);background:#faf8f2}
+.badge.live{background:#f4efe2;border-color:#d7c69d;color:var(--gold)}
+main{padding:16px 16px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px;max-width:1200px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:5px;padding:14px 16px;min-width:0;box-shadow:0 1px 2px rgba(31,42,55,.05)}
+.pf{grid-column:1/-1;border-color:#c7d0d9;background:linear-gradient(180deg,#fffefb,#faf8f2)}
+.pfhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:8px}
+.pfname{font-family:var(--serif);font-size:21px;font-weight:700;color:#182532}
+.pill{font-size:11px;padding:1px 8px;border-radius:3px;border:1px solid var(--line);color:#54606f;background:#faf8f3;white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:8px 0 4px}
+.tile{background:var(--tile);border:1px solid var(--line-soft);border-radius:4px;padding:6px 9px}
+.tl{font-size:11px;color:var(--muted)}
+.tv{font-size:15px;font-weight:700;margin-top:1px;font-variant-numeric:tabular-nums;color:#1b2a3a}
+.tv.sm{font-size:12px}
+.up{color:var(--red)}.dn{color:var(--green)}.muted{color:var(--muted)}.gold{color:var(--gold)}
+.pfcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:8px 0}
+.pfcol{background:var(--tile);border:1px solid var(--line-soft);border-radius:4px;padding:10px 12px}
+.pfcol h4{margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:600}
+.pfleg{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;font-variant-numeric:tabular-nums}
+.ct{font-size:11px;color:var(--muted);margin:9px 0 3px}
+canvas{width:100%;display:block;background:#fcfbf7;border-radius:3px;border:1px solid var(--line-soft)}
+.loading{color:var(--muted);padding:40px 0;text-align:center;grid-column:1/-1}
+.foot{padding:0 16px 28px;color:#7a7466;font-size:12px;line-height:1.6;max-width:1200px;margin:0 auto}
+.err{color:var(--red)}
+@media (max-width:640px){header{position:static}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <div class="brand">QuantGo <span>ETF 组合看板</span></div>
+    <div class="sub">多资产 ETF 组合汇总</div>
+    <button id="btn-refresh" type="button">刷新</button>
+  </div>
+  <div class="srow">
+    <span id="snap-time">正在读取快照…</span>
+    <span class="badge live" id="live-badge">数据快照</span>
+    <span id="build-ver" class="muted" style="font-size:11px"></span>
+  </div>
+</header>
+<main id="root"><div class="loading">正在读取组合快照…</div></main>
+<footer class="foot">
+  <div>2021-01-01 ~ 2026-12-31 · 前复权 · 含成本 · 数据来自同源快照 · 仅供研究，不构成投资建议。</div>
+  <div class="muted" style="margin-top:4px">页面仅展示组合汇总与当前持仓；策略细节不在此公开页面展示。</div>
+</footer>
+<script>
+function isNum(v){return typeof v==='number'&&!isNaN(v)}
+function pct(v){return isNum(v)?((v>=0?'+':'')+(v*100).toFixed(2)+'%'):'-'}
+function num(v,d){return isNum(v)?v.toFixed(d===undefined?2:d):'-'}
+function clsPct(v){if(!isNum(v))return 'muted';return v>=0?'up':'dn'}
+function tile(l,v,c,sm){return '<div class="tile"><div class="tl">'+l+'</div><div class="tv'+(sm?' sm':'')+' '+(c||'')+'">'+v+'</div></div>'}
+function drawChart(id,lines,dates,height){
+  var cv=document.getElementById(id); if(!cv) return;
+  var W=cv.clientWidth||680,H=height||200,dpr=Math.min(window.devicePixelRatio||1,2);
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width='100%';cv.style.height=H+'px';
+  var ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  var L=54,R=10,T=16,B=24,n=lines[0].data.length;if(!n)return;
+  var lo=1e30,hi=-1e30;lines.forEach(function(ln){ln.data.forEach(function(v){if(v<lo)lo=v;if(v>hi)hi=v})});
+  if(!(hi>lo))hi=lo+1;var pad=(hi-lo)*0.08;hi+=pad;lo-=pad;
+  ctx.font='11px sans-serif';
+  for(var g=0;g<=4;g++){var gy=T+(H-T-B)*g/4,gv=hi-(hi-lo)*g/4;ctx.strokeStyle='#e6e2d8';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(L,gy);ctx.lineTo(W-R,gy);ctx.stroke();ctx.fillStyle='#6b7280';ctx.textAlign='right';ctx.fillText(gv.toFixed(2),L-5,gy+3)}
+  if(dates&&dates.length>=n){ctx.fillStyle='#6b7280';ctx.textAlign='center';[0,Math.floor((n-1)/2),n-1].forEach(function(idx){var x=L+(W-L-R)*(n>1?idx/(n-1):0);ctx.fillText(dates[idx],x,H-7)})}
+  lines.forEach(function(ln){ctx.strokeStyle=ln.color;ctx.lineWidth=ln.width||1.8;ctx.beginPath();for(var i=0;i<n;i++){var x=L+(W-L-R)*(n>1?i/(n-1):0);var y=T+(H-T-B)*(hi-ln.data[i])/(hi-lo);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke()});
+  var lx=L+2;lines.forEach(function(ln){ctx.fillStyle=ln.color;ctx.textAlign='left';ctx.fillText('■ '+ln.name,lx,12);lx+=16+ln.name.length*11});
+}
+var lastData=null;
+function render(data){
+  lastData=data;var p=data.portfolio||{},m=p.metrics||{};
+  var invested=0,hold='';
+  var lw=p.latest_weights||[];
+  (p.legs||[]).forEach(function(l,i){var w=lw[i]||0;invested+=w;if(w>0){hold+='<div class="pfleg"><b>'+l.code+' '+(l.name||'')+'</b><span>'+pct(w)+'</span></div>'}});
+  var cash=Math.max(0,1-invested);
+  hold+='<div class="pfleg" style="border-top:1px solid var(--line-soft);margin-top:4px;padding-top:4px"><b>现金</b><span>'+pct(cash)+'</span></div>';
+  var s='<section class="card pf"><div class="pfhead"><div class="pfname">组合</div>'+
+    '<span class="pill">敞口 '+pct(p.exposure)+'</span>'+
+    (isNum(p.drawdown_from_peak)?'<span class="pill">当前回撤 '+pct(p.drawdown_from_peak)+'</span>':'')+
+    '<span class="pill">平均两两相关 '+num(p.correlation,3)+'</span>'+
+    (p.month_total>0?'<span class="pill">月度胜率 '+num(p.month_wins/p.month_total*100,1)+'%</span>':'')+'</div>'+
+    '<div class="muted" style="font-size:11px">区间 '+(p.start||'')+' ~ '+(p.end||'')+'（'+(p.days||0)+' 日）</div>'+
+    '<div class="tiles">'+
+    tile('策略年化',pct(m.cagr),clsPct(m.cagr))+
+    tile('基准年化',pct(m.bench_cagr),clsPct(m.bench_cagr))+
+    tile('年化超额',pct(m.cagr-m.bench_cagr),clsPct(m.cagr-m.bench_cagr))+
+    tile('最大回撤（策略/基准）',pct(m.mdd)+' / '+pct(m.bench_mdd),'muted',true)+
+    tile('夏普（策略/基准）',num(m.sharpe,2)+' / '+num(m.bench_sharpe,2),'muted')+
+    tile('IS 年化（2021-2023）',pct(p.is&&p.is.cagr)+' / '+pct(p.is&&p.is.bench_cagr),'muted',true)+
+    tile('OOS 年化（2024-2026）',pct(p.oos&&p.oos.cagr)+' / '+pct(p.oos&&p.oos.bench_cagr),'muted',true)+
+    tile('3 倍成本年化',pct(p.stress&&p.stress.cagr),'muted',true)+'</div>'+
+    '<div class="pfcols"><div class="pfcol"><h4>当前持仓 '+(p.end||'')+'</h4>'+hold+'</div></div>';
+  if(p.curve&&p.curve.dates&&p.curve.dates.length){s+='<div class="ct">组合净值 vs 基准（起点=1，含成本）</div><canvas id="cv-pf" style="height:200px"></canvas>'}
+  s+='</section>';
+  // 纸面表现
+  var pp=data.paper||{};
+  var ledger='';
+  s+='<section class="card pf"><div class="pfhead"><div class="pfname">2027 纸面表现</div><span class="pill">自动记录</span></div>';
+  if(pp.status==='active'){var pm=pp.metrics||{};s+='<div class="muted" style="font-size:11px">区间 '+(pp.start_date||'')+' ~ '+(pp.end_date||'')+'（'+(pp.days||0)+' 日）</div><div class="tiles">'+tile('策略年化',pct(pm.cagr),clsPct(pm.cagr))+tile('基准年化',pct(pm.bench_cagr),clsPct(pm.bench_cagr))+tile('最大回撤',pct(pm.mdd)+' / '+pct(pm.bench_mdd),'muted',true)+tile('夏普',num(pm.sharpe,2)+' / '+num(pm.bench_sharpe,2),'muted')+'</div>';}
+  else{s+='<div class="muted" style="font-size:12px">'+(pp.message||'2027-01-01 起自动记录纸面表现（等待数据）')+'</div>'}
+  if(pp.curve&&pp.curve.dates&&pp.curve.dates.length){s+='<div class="ct">纸面净值 vs 基准</div><canvas id="cv-paper" style="height:170px"></canvas>'}
+  s+='</section>';
+  document.getElementById('root').innerHTML=s;
+  if(p.curve&&p.curve.dates&&p.curve.dates.length)drawChart('cv-pf',[{name:'组合',color:'#1f4e79',data:p.curve.strategy},{name:'基准',color:'#b07a2a',data:p.curve.bench}],p.curve.dates,200);
+  if(pp.curve&&pp.curve.dates&&pp.curve.dates.length)drawChart('cv-paper',[{name:'纸面',color:'#1f4e79',data:pp.curve.strategy},{name:'基准',color:'#b07a2a',data:pp.curve.bench}],pp.curve.dates,170);
+  var st=document.getElementById('snap-time');if(st)st.textContent='快照时间 '+(data.fetched_at||'—');
+  var bd=document.getElementById('live-badge');if(bd)bd.textContent='数据快照 · 自动刷新';
+}
+function load(){
+  var btn=document.getElementById('btn-refresh');if(btn)btn.disabled=true;
+  fetch('snapshot.json?t='+Date.now(),{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(d){render(d);var b=document.getElementById('btn-refresh');if(b){b.disabled=false;b.textContent='刷新'}}).catch(function(e){document.getElementById('snap-time').textContent='读取失败：'+e.message;var b=document.getElementById('btn-refresh');if(b){b.disabled=false;b.textContent='重试'}})
+}
+var bv=document.getElementById('build-ver');if(bv)bv.textContent='';
+document.getElementById('btn-refresh').addEventListener('click',load);
+load();
+setInterval(function(){if(!document.hidden)load()},60000);
+</script>
+</body>
+</html>
