@@ -117,8 +117,8 @@ var Assets = []Asset{
 	{
 		Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
 		T1: true, Strategy: "macd0vol",
-		MACD: &Params{Fast: 5, Slow: 20, Signal: 5},
-		Vol:  &VolFilter{N: 20, MaxVol: 0.32},
+		MACD: &Params{Fast: 6, Slow: 20, Signal: 5},
+		Vol:  &VolFilter{N: 20, MaxVol: 0.35},
 		Actions: []Action{
 			{Before: "2021-05-17", Factor: 0.5},
 			{Before: "2021-12-31", Factor: 0.965 / (0.965 + 0.35)},
@@ -163,13 +163,13 @@ var Assets = []Asset{
 	},
 	{
 		Code: "513030", Name: "德国ETF华安", Kind: "跨境ETF · T+0", Index: "德国DAX",
-		T1: false, Strategy: "tread",
-		Tread: &TREADParams{EntryN: 5, TrailPct: 0.10, MaN: 0},
+		T1: false, Strategy: "tech",
+		Tech: &TechParams{Rule: "wr", A: 30, C: -85, D: -15},
 	},
 	{
 		Code: "513520", Name: "日经ETF华夏", Kind: "跨境ETF · T+0", Index: "日经225",
 		T1: false, Strategy: "tread",
-		Tread: &TREADParams{EntryN: 6, TrailPct: 0.08, MaN: 0},
+		Tread: &TREADParams{EntryN: 6, TrailPct: 0.08, MaN: 200},
 	},
 	{
 		Code: "512890", Name: "红利低波ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "中证红利低波动",
@@ -185,8 +185,8 @@ var Assets = []Asset{
 	},
 	{
 		Code: "515880", Name: "通信ETF国泰", Kind: "股票型ETF · T+1", Index: "中证全指通信设备",
-		T1: true, Strategy: "dualma",
-		DualMA: &DualMAParams{Fast: 8, Slow: 40},
+		T1: true, Strategy: "tech",
+		Tech: &TechParams{Rule: "supertrend", A: 20, C: 3.5},
 		// 2026-02-03 份额 1→3、2026-07-06 份额 3→6（静态兜底；正常走动态 hfq）。
 		Actions: []Action{
 			{Before: "2026-02-03", Factor: 1.0 / 3.0},
