@@ -105,7 +105,7 @@ th{color:var(--muted);font-weight:600;border-bottom:1px solid var(--line)}
 <footer class="foot">
   <div>2021-01-01 ~ 2026-12-31 · 前复权 · 含成本 · 直连新浪实时计算（离线退回快照）· 仅供研究，不构成投资建议。</div>
   <details class="foot-details protected"><summary>口径与复权说明</summary>
-    <div>每只 ETF 的策略由全网格搜索按邻域稳健门槛选出；组合层在信号为 1 的 ETF 里按 20 日风险调整动量取前 6 只等权持有，可空仓。</div>
+    <div>每只 ETF 的策略由全网格搜索按邻域稳健门槛选出；组合层在信号为 1 的 ETF 里按 10 日风险调整动量取前 6 只等权持有，并设 25% 组合年化波动目标（超过时按比例降仓），可空仓。</div>
     <div>成本：佣金 0.025%（最低 5 元、免印花税）、滑点 0.025%、冲击 0.1、整手 100 股、±10% 涨跌停、量限 10%（量限与冲击用前一根成交量/额，不用当天全天量）。复权每次自动读取新浪 hfq.js 的分红/拆分事件生成，抓取失败时回退到内置静态因子（513100 2022-01-14 前 ×0.2；512690 2021-05-17 前 ×0.5、2021-12-31 前按 0.35 元分红；513500 2022-03-30 前 ×0.5；512890 2021-10-25 前 ×0.5；510300 历年分红按除息收盘折算）。</div>
     <div><b>样本内优化提示</b>：页面上的策略与参数是在 2020-2026 全样本上按邻域稳健门槛挑出的（当前展示窗口为 2021-01-01 ~ 2026-12-31），属于样本内结果；真实样本外表现通常低于全样本年化，合理预期应参考 OOS 年化（2024-2026）与 3 倍成本年化。</div>
   </details>
@@ -220,7 +220,7 @@ function renderPortfolio(p) {
   var stCls = st === 'attack' ? 'st-attack' : (st === 'defense' ? 'st-defense' : 'st-neutral');
   var benchText = '等权持有全部标的';
   var ruleText = (p.weight_mode === 'equal' ? '等权' : p.weight_mode === 'invvol' ? '逆波动' : p.weight_mode === 'rvol' ? '近 20 日逆波动' : (p.weight_mode || '等权')) +
-    ' · ' + ((p.rank_mode === 'riskadj') ? '20 日风险调整动量选强' : '20 日动量选强');
+    ' · ' + ((p.rank_n || 20) + ' 日' + ((p.rank_mode === 'riskadj') ? '风险调整动量选强' : '动量选强'));
   var s = '<section class="card pf" id="card-portfolio">';
   s += '<div class="pfhead">';
   s += '<div class="pfname">组合</div>';
@@ -297,7 +297,7 @@ function renderPortfolio(p) {
   s += '<div class="pfleg" style="border-top:1px solid var(--line-soft);margin-top:4px;padding-top:4px"><b>现金</b><span>' + pct(cash) + '</span></div>';
   s += '<div class="muted" style="font-size:11px;margin-top:4px">权重合计 ' + pct(invested) + ' + 现金 ' + pct(cash) + ' = 100%</div>';
   if (detailUnlocked) {
-    s += '<details class="pf-details" style="margin-top:6px"><summary>规则说明</summary><div class="muted" style="font-size:11px;margin-top:4px">各标的各自出信号；命中的标的按 ' + ruleText + ' 取前 ' + (p.max_holdings || '不限') + ' 条，等权持有（每条 1/K），不足 ' + (p.max_holdings || '6') + ' 条就只持这些，全无信号则空仓。</div></details>';
+    s += '<details class="pf-details" style="margin-top:6px"><summary>规则说明</summary><div class="muted" style="font-size:11px;margin-top:4px">各标的各自出信号；命中的标的按 ' + ruleText + ' 取前 ' + (p.max_holdings || '不限') + ' 条，等权持有（每条 1/K），不足 ' + (p.max_holdings || '6') + ' 条就只持这些，全无信号则空仓' + (p.vol_target > 0 ? '；组合年化波动目标 ' + pct(p.vol_target) + '，超过时按比例降仓' : '') + '。</div></details>';
   }
   s += '</div>';
   s += '</div>';

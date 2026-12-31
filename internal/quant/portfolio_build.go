@@ -8,10 +8,10 @@ import (
 //
 // 规则（简化成两层：标的与信号 → 组合）：
 //   - 13 只 ETF 各自用自己的策略信号（0/1）；
-//   - 组合层：信号为 1 的腿里，按过去 20 日「风险调整动量」（20 日收益 / 20 日波动）
+//   - 组合层：信号为 1 的腿里，按过去 10 日「风险调整动量」（10 日收益 / 20 日波动）
 //     从强到弱取前 6 条，等权持有（每条 1/K）；不足 6 条就只持这些，全无信号则空仓；
-//   - 不设固定主攻/分散预算、不叠加状态层与组合波动目标（实测这两者对这套
-//     选强规则会同时降低收益与夏普；需要时可用 UseRegime / VolTarget 打开）。
+//   - 组合年化波动目标 25%：用截至前一日的组合收益波动计算缩放，波动超过 25% 时按比例降仓
+//     （不降年化前提下压低回撤；状态层 UseRegime 仍关闭）。
 func DefaultPortfolioConfig() PortfolioConfig {
 	return PortfolioConfig{
 		Regime: RegimeConfig{
@@ -19,11 +19,11 @@ func DefaultPortfolioConfig() PortfolioConfig {
 			AttackBudget: 1.0, NeutralBudget: 1.0, DefenseBudget: 0.70,
 		},
 		UseRegime:      false,
-		VolTarget:      0,
+		VolTarget:      0.25,
 		WeightMode:     "equal",
 		RankMode:       "riskadj",
 		MaxHoldings:    6,
-		RankN:          20,
+		RankN:          10,
 		RenormHoldings: true,
 		Cash:           DefaultOptions(false).Cash,
 	}
