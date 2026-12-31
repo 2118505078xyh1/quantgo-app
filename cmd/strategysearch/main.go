@@ -85,7 +85,7 @@ func main() {
 		if si > 0 && si < len(bars)-2 {
 			bars, closes = bars[si:], closes[si:]
 		}
-		opt := quant.DefaultOptions(a.T1)
+		opt := a.Options()
 		// 预热仍需完整历史：信号在完整序列上计算，回测只取 ResearchStart 之后。
 		fullBars := quant.AdjustDaily(daily, quant.AssetActions(a, raw))
 		fullCloses := make([]float64, len(fullBars))

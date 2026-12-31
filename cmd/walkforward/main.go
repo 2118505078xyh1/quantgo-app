@@ -165,7 +165,7 @@ func selectIS(raw quant.RawData, a quant.Asset) (cand, float64, string) {
 			break
 		}
 	}
-	opt := quant.DefaultOptions(a.T1)
+	opt := a.Options()
 	rows := make([]cand, 0, 1200)
 	eval := func(c cand, w []float64, err error) {
 		if err != nil || len(w) != len(fullBars) {

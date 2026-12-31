@@ -21,11 +21,13 @@ const ResearchStart = "2020-01-02"
 
 // Asset 一只研究标的。
 type Asset struct {
-	Code         string
-	Name         string
-	Kind         string
-	Index        string
-	T1           bool
+	Code  string
+	Name  string
+	Kind  string
+	Index string
+	T1    bool
+	// LimitPct 涨跌停幅度（0 = 默认 10%；创业板/科创板 ETF 为 20%）。
+	LimitPct     float64
 	Strategy     string // "tread" / "macd0vol" / "macd0" / "ma" / "dualma" / "tech" / "hold"
 	Actions      []Action
 	MinuteScales []int
@@ -36,6 +38,15 @@ type Asset struct {
 	MA     *MAParams
 	DualMA *DualMAParams
 	Tech   *TechParams
+}
+
+// Options 返回该标的的回测撮合参数（按 T1 与涨跌停幅度设置）。
+func (a Asset) Options() Options {
+	o := DefaultOptions(a.T1)
+	if a.LimitPct > 0 {
+		o.LimitPct = a.LimitPct
+	}
+	return o
 }
 
 // effectiveTread 返回该标的的 TREAD 参数。
@@ -86,7 +97,7 @@ func (a Asset) effectiveTech() TechParams {
 	return TechParams{Rule: "ema", A: 20}
 }
 
-// Assets 研究池：12 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
+// Assets 研究池：13 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
 //
 // 公司行为来自新浪 hfq.js（前复权 = 事件前价格乘以因子）：
 //   - 513100：2022-01-14 份额 1→5（拆分），此前 × 0.2；
@@ -177,6 +188,12 @@ var Assets = []Asset{
 		Tech:    &TechParams{Rule: "rsi", A: 21, C: 35, D: 65},
 		Actions: []Action{{Before: "2021-10-25", Factor: 0.5}},
 	},
+	{
+		// 创业板/科创板 ETF 涨跌停为 ±20%。
+		Code: "159915", Name: "创业板ETF易方达", Kind: "股票型ETF · T+1", Index: "创业板指",
+		T1: true, LimitPct: 0.20, Strategy: "dualma",
+		DualMA: &DualMAParams{Fast: 8, Slow: 30},
+	},
 }
 
 // Symbols 代码 -> 新浪符号。
@@ -185,7 +202,7 @@ var Symbols = map[string]string{
 	"518880": "sh518880", "161226": "sz161226", "501018": "sh501018",
 	"159985": "sz159985", "513500": "sh513500", "510300": "sh510300",
 	"513030": "sh513030", "513520": "sh513520", "159920": "sz159920",
-	"512890": "sh512890",
+	"512890": "sh512890", "159915": "sz159915",
 }
 
 // Bar 一根 K 线。Date 日线为 YYYY-MM-DD，分钟线为 YYYY-MM-DD HH:MM:SS。

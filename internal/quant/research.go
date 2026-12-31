@@ -190,7 +190,7 @@ func buildAsset(raw RawData, a Asset) AssetResult {
 	}
 	bars = fullBars[si:]
 	weights = weights[si:]
-	opt := DefaultOptions(a.T1)
+	opt := a.Options()
 	res := RunBars(bars, weights, opt)
 	metrics := ComputeMetrics(res, opt.Cash)
 	n := len(bars)

@@ -157,9 +157,21 @@ const (
 	minComm     = 5.0
 	slippage    = 0.00025
 	impactCoeff = 0.1
-	limitPct    = 0.10
 	volLimitPct = 0.10
 )
+
+// limitPctOf 返回某只标的的涨跌停幅度（创业板/科创板等按 Asset.LimitPct，默认 10%）。
+func limitPctOf(code string) float64 {
+	for _, a := range quant.Assets {
+		if a.Code == code {
+			if a.LimitPct > 0 {
+				return a.LimitPct
+			}
+			break
+		}
+	}
+	return 0.10
+}
 
 func premiumFilterCode(code string) bool {
 	switch code {
@@ -253,6 +265,7 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		prevCl  float64
 		prevVol float64
 		prevAmt float64
+		limit   float64
 	}
 	orders := make([]order, 0, len(m.codes))
 	for _, code := range m.codes {
@@ -265,7 +278,7 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		if target < 0 {
 			target = 0
 		}
-		o := order{code: code, cur: l.Positions[code], target: target, open: b.Open}
+		o := order{code: code, cur: l.Positions[code], target: target, open: b.Open, limit: limitPctOf(code)}
 		if i > 0 {
 			pb := m.bars[code][i-1]
 			o.prevCl = pb.Close
@@ -287,7 +300,7 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		if o.cur <= o.target {
 			continue
 		}
-		if o.prevCl > 0 && o.open <= o.prevCl*(1-limitPct)+1e-9 {
+		if o.prevCl > 0 && o.open <= o.prevCl*(1-o.limit)+1e-9 {
 			continue // 跌停卖不掉
 		}
 		sh := o.cur - o.target
@@ -311,7 +324,7 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 			px = 1e-6
 		}
 		if o.prevCl > 0 {
-			if lim := o.prevCl * (1 - limitPct); px < lim {
+			if lim := o.prevCl * (1 - o.limit); px < lim {
 				px = lim
 			}
 		}
@@ -330,7 +343,7 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		if cur >= o.target {
 			continue
 		}
-		if o.prevCl > 0 && o.open >= o.prevCl*(1+limitPct)-1e-9 {
+		if o.prevCl > 0 && o.open >= o.prevCl*(1+o.limit)-1e-9 {
 			continue // 涨停买不到
 		}
 		if maxPremium > 0 && premiumFilterCode(o.code) {
@@ -355,7 +368,7 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 			}
 			px := o.open * (1 + slippage + imp)
 			if o.prevCl > 0 {
-				if lim := o.prevCl * (1 + limitPct); px > lim {
+				if lim := o.prevCl * (1 + o.limit); px > lim {
 					px = lim
 				}
 			}
