@@ -86,7 +86,7 @@ func (a Asset) effectiveTech() TechParams {
 	return TechParams{Rule: "ema", A: 20}
 }
 
-// Assets 研究池：13 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
+// Assets 研究池：12 只 ETF，不再分主攻/分散，统一按各自信号 + 动量选强、等权持有。
 //
 // 公司行为来自新浪 hfq.js（前复权 = 事件前价格乘以因子）：
 //   - 513100：2022-01-14 份额 1→5（拆分），此前 × 0.2；

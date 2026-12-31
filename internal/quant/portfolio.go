@@ -8,7 +8,7 @@ import (
 
 // 组合框架（简化为两层）：
 //
-//	Layer 1 标的与信号：13 只 ETF 各自用自己的策略输出 0/1 信号；
+//	Layer 1 标的与信号：12 只 ETF 各自用自己的策略输出 0/1 信号；
 //	Layer 2 组合：信号为 1 的腿按风险调整动量选前 MaxHoldings 只，等权持有（可空仓）；
 //	              可选叠加状态层风险预算与组合波动目标（默认关闭）。
 //
@@ -208,7 +208,7 @@ type PortfolioResult struct {
 	Stress           Metrics                `json:"stress"`
 	Curve            Curve                  `json:"curve"`
 	Weights          []PortfolioWeightPoint `json:"weights"`
-	// LatestWeights 最新交易日收盘确定的各腿目标权重（与 Legs 同序）。
+	// LatestWeights 最新交易日收盘后、下一交易日开盘执行的目标权重（与 Legs 同序）。
 	LatestWeights []float64 `json:"latest_weights"`
 	StateSeries   []Regime  `json:"state_series"`
 	// Error 构建失败时的说明（正常为空）。
@@ -389,7 +389,7 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 }
 
 // pfSimulate 组合层面的撮合回测：一个现金账户 + 每腿持仓。
-func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, bench []float64, weights [][]float64, states []Regime, trades int, baseW []float64) {
+func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, bench []float64, weights [][]float64, states []Regime, trades int, baseW, next []float64) {
 	cash := cfg.Cash
 	if cash <= 0 {
 		cash = DefaultOptions(false).Cash
@@ -448,14 +448,10 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 	regimeCfg := cfg.Regime
 	peakNAV := cash
 
-	for i := 0; i < n; i++ {
-		d := dates[i]
-		if d != curDate {
-			curDate = d
-			for li := range locked {
-				locked[li] = 0
-			}
-		}
+	// computeTarget 计算第 i 个交易日开盘执行的目标权重：信号/动量/波动/状态都取第 i-1 根收盘，
+	// 组合波动目标与回撤缩放只用第 i-1 日及之前的净值（无前视）。
+	// i == n 表示最新交易日收盘后、下一交易日开盘的目标权重（页面“当前持仓”与模拟盘次日委托）。
+	computeTarget := func(i int) ([]float64, Regime) {
 		// 状态层：用市场指数（截至 i-1）判断状态 → 第 i 日开盘执行
 		regime := RegimeAttack
 		budget := 1.0
@@ -467,12 +463,11 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			}
 			budget = regimeCfg.Budget(regime)
 		}
-		states[i] = regime
 
 		// 组合波动目标：用截至 i-1 的组合收益波动
 		scale := 1.0
 		if cfg.VolTarget > 0 && i >= regimeCfg.VolN {
-			rets := make([]float64, 0, i)
+			rets := make([]float64, 0, regimeCfg.VolN)
 			for j := i - regimeCfg.VolN; j < i; j++ {
 				if j > 0 && nav[j] > 0 && nav[j-1] > 0 {
 					rets = append(rets, nav[j]/nav[j-1]-1)
@@ -701,102 +696,127 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			s := p.sig[i-1]
 			tgt[li] = wSel[li] * s * budget * scale * ddScale
 		}
-		weights[i] = append([]float64(nil), tgt...)
+		return tgt, regime
+	}
 
-		// 开盘撮合
+	for i := 0; i < n; i++ {
+		d := dates[i]
+		if d != curDate {
+			curDate = d
+			for li := range locked {
+				locked[li] = 0
+			}
+		}
+		tgt, regime := computeTarget(i)
+		states[i] = regime
+		weights[i] = tgt
+
+		// 开盘撮合：先卖后买（同一开盘内卖出回笼的现金可用于买入），
+		// 避免腿顺序靠前的买单因现金不足被推迟到下一交易日。
 		eqOpen := cash
 		for li, p := range legs {
 			eqOpen += float64(shares[li]) * p.bars[i].Open
 		}
+		type order struct {
+			li, delta, volCap       int
+			op, prevClose, turnover float64
+		}
+		orders := make([]order, len(legs))
 		for li, p := range legs {
 			op := p.bars[i].Open
-			if !(op > 0) {
+			o := order{li: li, op: op}
+			if op > 0 {
+				lot := p.opt.Lot
+				prevClose := 0.0
+				prevVol, turnover := 0.0, 0.0
+				if i > 0 {
+					prevClose = p.bars[i-1].Close
+					// 量限与冲击成本用前一根的成交量/额（开盘时已知），不用当天全天量。
+					pb := p.bars[i-1]
+					prevVol = pb.Volume
+					turnover = pb.Amount
+					if !(turnover > 0) && prevVol > 0 {
+						px := pb.Close
+						if !(px > 0) {
+							px = op
+						}
+						turnover = prevVol * px
+					}
+				}
+				volCap := 0
+				if p.opt.VolumeLimitPct > 0 && prevVol > 0 {
+					volCap = int(math.Floor(prevVol*p.opt.VolumeLimitPct/float64(lot))) * lot
+				}
+				targetValue := tgt[li] * eqOpen
+				targetShares := int(math.Floor(targetValue/(op*float64(lot)))) * lot
+				if targetShares < 0 {
+					targetShares = 0
+				}
+				o.delta = targetShares - shares[li]
+				o.prevClose, o.turnover, o.volCap = prevClose, turnover, volCap
+			}
+			orders[li] = o
+		}
+		// 先卖
+		for _, o := range orders {
+			if o.op <= 0 || o.delta >= 0 {
 				continue
 			}
-			prevClose := 0.0
-			if i > 0 {
-				prevClose = p.bars[i-1].Close
+			p := legs[o.li]
+			if p.opt.LimitPct > 0 && o.prevClose > 0 && o.op <= o.prevClose*(1-p.opt.LimitPct)+1e-9 {
+				continue // 跌停卖不掉
 			}
-			lot := p.opt.Lot
-			targetValue := tgt[li] * eqOpen
-			targetShares := int(math.Floor(targetValue/(op*float64(lot)))) * lot
-			if targetShares < 0 {
-				targetShares = 0
-			}
-			delta := targetShares - shares[li]
-			if delta == 0 {
+			sellable := shares[o.li] - locked[o.li]
+			if sellable <= 0 {
 				continue
 			}
-			// 量限与冲击成本用前一根的成交量/额（开盘时已知），不用当天全天量。
-			prevVol, turnover := 0.0, 0.0
-			if i > 0 {
-				pb := p.bars[i-1]
-				prevVol = pb.Volume
-				turnover = pb.Amount
-				if !(turnover > 0) && prevVol > 0 {
-					px := pb.Close
-					if !(px > 0) {
-						px = op
-					}
-					turnover = prevVol * px
-				}
+			sh := -o.delta
+			if sh > sellable {
+				sh = sellable
 			}
-			volCap := 0
-			if p.opt.VolumeLimitPct > 0 && prevVol > 0 {
-				volCap = int(math.Floor(prevVol*p.opt.VolumeLimitPct/float64(lot))) * lot
+			if o.volCap > 0 && sh > o.volCap {
+				sh = o.volCap
 			}
-			if delta > 0 {
-				// 买入
-				if p.opt.LimitPct > 0 && prevClose > 0 && op >= prevClose*(1+p.opt.LimitPct)-1e-9 {
-					continue // 涨停买不到
-				}
-				sh := delta
-				if volCap > 0 && sh > volCap {
-					sh = volCap
-				}
-				for sh > 0 {
-					px, fee, ok := pfBuyPrice(p, op, sh, turnover, prevClose)
-					if !ok {
-						break
-					}
-					need := float64(sh)*px + fee
-					if need > cash {
-						sh -= lot
-						continue
-					}
-					cash -= need
-					shares[li] += sh
-					locked[li] += sh
-					trades++
+			sh = (sh / p.opt.Lot) * p.opt.Lot
+			if sh <= 0 {
+				continue
+			}
+			px, fee, ok := pfSellPrice(p, o.op, sh, o.turnover, o.prevClose)
+			if !ok {
+				continue
+			}
+			cash += float64(sh)*px - fee
+			shares[o.li] -= sh
+			trades++
+		}
+		// 再买
+		for _, o := range orders {
+			if o.op <= 0 || o.delta <= 0 {
+				continue
+			}
+			p := legs[o.li]
+			if p.opt.LimitPct > 0 && o.prevClose > 0 && o.op >= o.prevClose*(1+p.opt.LimitPct)-1e-9 {
+				continue // 涨停买不到
+			}
+			sh := o.delta
+			if o.volCap > 0 && sh > o.volCap {
+				sh = o.volCap
+			}
+			for sh > 0 {
+				px, fee, ok := pfBuyPrice(p, o.op, sh, o.turnover, o.prevClose)
+				if !ok {
 					break
 				}
-			} else {
-				// 卖出
-				if p.opt.LimitPct > 0 && prevClose > 0 && op <= prevClose*(1-p.opt.LimitPct)+1e-9 {
-					continue // 跌停卖不掉
-				}
-				sellable := shares[li] - locked[li]
-				if sellable <= 0 {
+				need := float64(sh)*px + fee
+				if need > cash {
+					sh -= p.opt.Lot
 					continue
 				}
-				sh := -delta
-				if sh > sellable {
-					sh = sellable
-				}
-				if volCap > 0 && sh > volCap {
-					sh = volCap
-				}
-				sh = (sh / lot) * lot
-				if sh <= 0 {
-					continue
-				}
-				px, fee, ok := pfSellPrice(p, op, sh, turnover, prevClose)
-				if !ok {
-					continue
-				}
-				cash += float64(sh)*px - fee
-				shares[li] -= sh
+				cash -= need
+				shares[o.li] += sh
+				locked[o.li] += sh
 				trades++
+				break
 			}
 		}
 
@@ -815,7 +835,11 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 		}
 		bench[i] = beq
 	}
-	return nav, bench, weights, states, trades, baseW
+
+	// 最新收盘后的下一交易日目标权重（不参与回测撮合，只用于展示与模拟盘次日委托）。
+	nextTgt, _ := computeTarget(n)
+	next = nextTgt
+	return nav, bench, weights, states, trades, baseW, next
 }
 
 // pfBaseWeights 计算基准权重（Layer 4 的基准混合持有）：等权模式用 1/N，其余用全样本逆波动。
@@ -930,7 +954,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			p.opt.MinCommission *= cfg.CostMult
 		}
 	}
-	nav, bench, weights, states, _, _ := pfSimulate(cfg, legs, dates)
+	nav, bench, weights, states, _, _, next := pfSimulate(cfg, legs, dates)
 
 	res := &Result{Dates: dates, NAV: nav, BenchNAV: bench}
 	m := ComputeMetrics(res, cfg.Cash)
@@ -958,9 +982,10 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			out.DrawdownFromPeak = nav[len(nav)-1]/peak - 1
 		}
 	}
-	if len(weights) > 0 {
-		out.LatestWeights = append([]float64(nil), weights[len(weights)-1]...)
-		for _, w := range weights[len(weights)-1] {
+	// 当前目标权重 = 最新收盘后、下一交易日开盘要执行的权重（与 Legs 的 Signal 同为最新收盘口径）。
+	if len(next) > 0 {
+		out.LatestWeights = append([]float64(nil), next...)
+		for _, w := range next {
 			if w > 0 {
 				out.Holdings++
 			}
@@ -970,7 +995,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 
 	// 敞口（最新目标权重之和）
 	exposure := 0.0
-	for _, w := range weights[len(weights)-1] {
+	for _, w := range next {
 		exposure += w
 	}
 	out.Exposure = exposure
@@ -982,8 +1007,8 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			Signal: p.sig[len(p.sig)-1],
 			Close:  p.bars[len(p.bars)-1].Close, Date: dates[len(dates)-1],
 		}
-		if n := len(weights); n > 0 {
-			lg.Weight = weights[n-1][li]
+		if li < len(next) {
+			lg.Weight = next[li]
 		}
 		// 腿的独立绩效（自己的策略信号，1 倍资金）
 		legRes := RunBars(p.bars, p.sig, p.opt)
@@ -1040,7 +1065,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 		p.opt.ImpactCoeff *= 3
 		p.opt.MinCommission *= 3
 	}
-	sNav, sBench, _, _, _, _ := pfSimulate(stressCfg, sLegs, sDates)
+	sNav, sBench, _, _, _, _, _ := pfSimulate(stressCfg, sLegs, sDates)
 	out.Stress = ComputeMetrics(&Result{Dates: sDates, NAV: sNav, BenchNAV: sBench}, cfg.Cash)
 
 	// 权重历史：每月一条

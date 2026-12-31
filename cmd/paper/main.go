@@ -150,12 +150,13 @@ func targetWeights(raw quant.RawData, date string) (map[string]float64, error) {
 	return out, nil
 }
 
-// 与回测一致的 ETF 成本/规则（整手、佣金最低 5 元免印花税、滑点 0.025%、量限 10%、±10% 涨跌停）
+// 与回测一致的 ETF 成本/规则（整手、佣金最低 5 元免印花税、滑点 0.025%、冲击 0.1、量限 10%、±10% 涨跌停）
 const (
 	lot         = 100
 	commission  = 0.00025
 	minComm     = 5.0
 	slippage    = 0.00025
+	impactCoeff = 0.1
 	limitPct    = 0.10
 	volLimitPct = 0.10
 )
@@ -251,6 +252,7 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		open    float64
 		prevCl  float64
 		prevVol float64
+		prevAmt float64
 	}
 	orders := make([]order, 0, len(m.codes))
 	for _, code := range m.codes {
@@ -265,8 +267,17 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		}
 		o := order{code: code, cur: l.Positions[code], target: target, open: b.Open}
 		if i > 0 {
-			o.prevCl = m.bars[code][i-1].Close
-			o.prevVol = m.bars[code][i-1].Volume
+			pb := m.bars[code][i-1]
+			o.prevCl = pb.Close
+			o.prevVol = pb.Volume
+			o.prevAmt = pb.Amount
+			if !(o.prevAmt > 0) && o.prevVol > 0 {
+				px := pb.Close
+				if !(px > 0) {
+					px = b.Open
+				}
+				o.prevAmt = o.prevVol * px
+			}
 		}
 		orders = append(orders, o)
 	}
@@ -290,7 +301,20 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		if sh <= 0 {
 			continue
 		}
-		px := o.open * (1 - slippage)
+		imp := 0.0
+		if impactCoeff > 0 && o.prevAmt > 0 {
+			p := float64(sh) * o.open / o.prevAmt
+			imp = impactCoeff * p * p
+		}
+		px := o.open * (1 - slippage - imp)
+		if px < 1e-6 {
+			px = 1e-6
+		}
+		if o.prevCl > 0 {
+			if lim := o.prevCl * (1 - limitPct); px < lim {
+				px = lim
+			}
+		}
 		amt := float64(sh) * px
 		fee := maxF(amt*commission, minComm)
 		l.Cash += amt - fee
@@ -324,7 +348,17 @@ func executeTargets(l *Ledger, m *market, date string, quotes map[string]quant.P
 		}
 		sh = (sh / lot) * lot
 		for sh > 0 {
-			px := o.open * (1 + slippage)
+			imp := 0.0
+			if impactCoeff > 0 && o.prevAmt > 0 {
+				p := float64(sh) * o.open / o.prevAmt
+				imp = impactCoeff * p * p
+			}
+			px := o.open * (1 + slippage + imp)
+			if o.prevCl > 0 {
+				if lim := o.prevCl * (1 + limitPct); px > lim {
+					px = lim
+				}
+			}
 			amt := float64(sh) * px
 			fee := maxF(amt*commission, minComm)
 			if amt+fee <= l.Cash {
@@ -395,6 +429,18 @@ func saveLedger(path string, l *Ledger) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
+func sameWeights(a, b map[string]float64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if w, ok := b[k]; !ok || w-v > 1e-9 || v-w > 1e-9 {
+			return false
+		}
+	}
+	return true
+}
+
 func main() {
 	cash := flag.Float64("cash", 100000, "初始模拟资金（仅在新建或 -reset 时生效）")
 	ledgerPath := flag.String("ledger", "paper/ledger.json", "模拟盘账本 JSON 路径")
@@ -443,6 +489,18 @@ func main() {
 		changed = true
 		fmt.Printf("已初始化模拟盘：基准日 %s（%s 收盘生成目标权重，下一交易日开盘执行）\n", latest, latest)
 	} else {
+		// 每次运行都按最新收盘重算「下一交易日目标权重」并覆盖账本里的 pending_targets：
+		// 这样即使策略或复权口径修正过，旧账本里的次日委托也不会停留在旧口径。
+		if tw, terr := targetWeights(raw, l.LastDate); terr == nil {
+			if !sameWeights(tw, l.PendingTargets) {
+				l.PendingTargets = tw
+				if n := len(l.History); n > 0 && l.History[n-1].Date == l.LastDate {
+					l.History[n-1].Targets = tw
+				}
+				changed = true
+				fmt.Printf("已按 %s 收盘重算下一交易日目标权重。\n", l.LastDate)
+			}
+		}
 		start := sort.SearchStrings(m.dates, l.LastDate)
 		if start < len(m.dates) && m.dates[start] == l.LastDate {
 			start++
@@ -541,7 +599,11 @@ func printStatus(l *Ledger, m *market, quotes map[string]quant.PriceQuote, maxPr
 		fmt.Println("⚠ 风控提示：当前回撤超过 10%，注意降仓/复核。")
 	}
 	if len(quotes) > 0 {
-		fmt.Printf("腾讯 IOPV 溢价（QDII/LOF，买入超过 %.1f%% 会跳过）：\n", maxPremium*100)
+		if maxPremium > 0 {
+			fmt.Printf("腾讯 IOPV 溢价（QDII/LOF，买入超过 %.1f%% 会跳过）：\n", maxPremium*100)
+		} else {
+			fmt.Println("腾讯 IOPV 溢价（QDII/LOF，仅展示；未启用买入过滤）：")
+		}
 		codes := make([]string, 0, len(quotes))
 		for c := range quotes {
 			if premiumFilterCode(c) {

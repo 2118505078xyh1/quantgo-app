@@ -741,16 +741,23 @@ function buildLiveSnapshot() {
   });
 }
 
-var CACHE_KEY = 'quantgo_live_snapshot_v1';
+var CACHE_KEY = 'quantgo_live_snapshot_v2';
 var lastSig = null;
 
 function snapshotSig(data) {
   var led = data._ledger || null;
+  var q = data._quotes || {};
+  var qs = Object.keys(q).sort().map(function(k) {
+    var v = q[k] || {};
+    return [k, v.price, v.premium, v.iopv];
+  });
+  var p = data.portfolio || {};
   return JSON.stringify({
     a: (data.assets || []).map(function(a) { return [a.code, a.date, a.close, a.target]; }),
-    p: (data.portfolio && data.portfolio.latest_weights) || [],
-    pp: data.paper ? [data.paper.status, data.paper.end_date, data.paper.days] : null,
-    l: led ? [led.last_date, (led.history && led.history.length) || 0, led.cash] : null
+    p: [p.latest_weights || [], p.drawdown_from_peak, p.exposure, p.end],
+    pp: data.paper ? [data.paper.status, data.paper.end_date, data.paper.days, data.paper.metrics && data.paper.metrics.cagr] : null,
+    l: led ? [led.last_date, (led.history && led.history.length) || 0, led.cash, led.history && led.history.length ? led.history[led.history.length - 1].equity : null] : null,
+    q: qs
   });
 }
 
@@ -778,9 +785,17 @@ function renderSnapshot(data, mode, manual, cached) {
   // 数据没变化时不重建 DOM，只更新时间戳，避免打断阅读和闪烁。
   if (!manual && hasCards && lastSig === sig) {
     var st0 = document.getElementById('snap-time');
-    if (mode === 'live') st0.textContent = '直连新浪行情 · 更新于 ' + (data.fetched_at || '—') + '（Go WebAssembly 本地实时计算）';
+    if (mode === 'live') {
+      liveMode = true;
+      window.__lastLiveAt = Date.now();
+      st0.textContent = '直连新浪行情 · 更新于 ' + (data.fetched_at || '—') + '（Go WebAssembly 本地实时计算）';
+      saveCache(data);
+    } else {
+      liveMode = false;
+      st0.textContent = '快照生成于 ' + (data.fetched_at || '—') + '（GitHub Actions；直连失败时兜底）';
+    }
     var b0 = document.getElementById('live-badge');
-    b0.textContent = '直连新浪 · 每 5 分钟自动更新';
+    b0.textContent = mode === 'live' ? '直连新浪 · 每 5 分钟自动更新' : '直连失败 · 每 60 秒检查快照';
     b0.className = 'badge live';
     var btn0 = document.getElementById('btn-refresh');
     if (btn0) { btn0.disabled = false; btn0.textContent = '刷新行情'; }

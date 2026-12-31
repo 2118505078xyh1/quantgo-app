@@ -35,7 +35,7 @@ func FetchBars(ctx context.Context, client *http.Client, symbol string, scale, d
 	return ParseBars(string(body))
 }
 
-// fetchBarsRetry 抓取失败时重试 3 次（Actions 里 13 只标的逐个抓，避免单次抖动毁掉整份快照）。
+// fetchBarsRetry 抓取失败时重试 3 次（Actions 里 12 只标的逐个抓，避免单次抖动毁掉整份快照）。
 func fetchBarsRetry(ctx context.Context, client *http.Client, sym string, scale, datalen int) ([]Bar, error) {
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
@@ -76,7 +76,7 @@ func FetchPortfolio(ctx context.Context) (PortfolioResult, error) {
 	return BuildPortfolioResult(raw), nil
 }
 
-// fetchHFQRetry 抓新浪 hfq.js（动态分红/拆分），失败重试 2 次；失败时由静态 Actions 兜底。
+// fetchHFQRetry 抓新浪 hfq.js（动态分红/拆分），最多尝试 3 次；失败时由静态 Actions 兜底。
 func fetchHFQRetry(ctx context.Context, client *http.Client, sym string) ([]HFQEvent, error) {
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {

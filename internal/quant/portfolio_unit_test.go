@@ -260,7 +260,7 @@ func TestPortfolioMaxHoldings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, weights, _, _, _ := pfSimulate(cfg, legs, dates)
+	_, _, weights, _, _, _, _ := pfSimulate(cfg, legs, dates)
 	for i, w := range weights {
 		cnt, sum := 0, 0.0
 		for _, x := range w {
@@ -284,13 +284,49 @@ func TestPortfolioMaxHoldings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, weights, _, _, _ = pfSimulate(cfg, legs, dates)
+	_, _, weights, _, _, _, _ = pfSimulate(cfg, legs, dates)
 	for i, w := range weights {
 		for _, x := range w {
 			if x != 0 {
 				t.Fatalf("无信号时应空仓，第 %d 日权重=%v", i, w)
 			}
 		}
+	}
+}
+
+// TestPortfolioNextWeightsUsesLatestClose 验证“当前目标权重”用最新收盘信号，而不是前一日信号。
+func TestPortfolioNextWeightsUsesLatestClose(t *testing.T) {
+	mk := func(code string, step float64) PortfolioLeg {
+		b := flatBars(200, 1.0, step, "2024-01-01")
+		cl := make([]float64, len(b))
+		sig := make([]float64, len(b))
+		for j := range b {
+			cl[j] = b[j].Close
+			sig[j] = 1
+		}
+		opt := DefaultOptions(false)
+		opt.Cash = 1_000_000
+		return PortfolioLeg{Code: code, Name: code, Bars: b, Closes: cl, Signal: sig, Opt: opt}
+	}
+	legsIn := []PortfolioLeg{mk("A", 0.003), mk("B", 0.002)}
+	// 最后一根收盘 B 的信号翻为 0
+	legsIn[1].Signal[len(legsIn[1].Signal)-1] = 0
+	cfg := PortfolioConfig{
+		Legs: legsIn, Regime: DefaultRegimeConfig(), VolTarget: 0,
+		MaxHoldings: 5, RankN: 20, RenormHoldings: true,
+		Cash: 1_000_000, Start: "2024-01-01",
+	}
+	legs, dates, err := pfPrepare(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, weights, _, _, _, next := pfSimulate(cfg, legs, dates)
+	lastExec := weights[len(weights)-1]
+	if math.Abs(lastExec[0]-0.5) > 1e-9 || math.Abs(lastExec[1]-0.5) > 1e-9 {
+		t.Fatalf("最后一日开盘执行权重应基于前一日信号（各 0.5），得到 %v", lastExec)
+	}
+	if len(next) != 2 || math.Abs(next[0]-1) > 1e-9 || math.Abs(next[1]) > 1e-9 {
+		t.Fatalf("下一交易日目标权重应基于最新收盘信号（A=1,B=0），得到 %v", next)
 	}
 }
 
