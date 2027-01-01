@@ -260,7 +260,7 @@ func TestPortfolioMaxHoldings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, weights, _, _, _, _, _ := pfSimulate(cfg, legs, dates)
+	_, _, weights, _, _, _, _, _, _ := pfSimulate(cfg, legs, dates)
 	for i, w := range weights {
 		cnt, sum := 0, 0.0
 		for _, x := range w {
@@ -284,7 +284,7 @@ func TestPortfolioMaxHoldings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, weights, _, _, _, _, _ = pfSimulate(cfg, legs, dates)
+	_, _, weights, _, _, _, _, _, _ = pfSimulate(cfg, legs, dates)
 	for i, w := range weights {
 		for _, x := range w {
 			if x != 0 {
@@ -320,7 +320,7 @@ func TestPortfolioNextWeightsUsesLatestClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, weights, _, _, _, _, next := pfSimulate(cfg, legs, dates)
+	_, _, weights, _, _, _, _, next, _ := pfSimulate(cfg, legs, dates)
 	lastExec := weights[len(weights)-1]
 	if math.Abs(lastExec[0]-0.5) > 1e-9 || math.Abs(lastExec[1]-0.5) > 1e-9 {
 		t.Fatalf("最后一日开盘执行权重应基于前一日信号（各 0.5），得到 %v", lastExec)
@@ -392,7 +392,7 @@ func TestPortfolioRebalanceBand(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, _, _, trades, _, _, _ := pfSimulate(cfg, legs, dates)
+		_, _, _, _, trades, _, _, _, _ := pfSimulate(cfg, legs, dates)
 		return trades, len(dates)
 	}
 	tExact, _ := prep(0)

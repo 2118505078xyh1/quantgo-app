@@ -63,7 +63,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "抓取行情失败：", err)
 		os.Exit(1)
 	}
-	quant.FetchPremiums(ctx, &http.Client{Timeout: 25 * time.Second}, &raw)
+	quant.FetchPremiumsCached(ctx, &http.Client{Timeout: 25 * time.Second}, &raw, "")
 	origAssets := append([]quant.Asset(nil), quant.Assets...)
 
 	chosen := make([]quant.Asset, len(origAssets))
@@ -147,7 +147,6 @@ func main() {
 			"locked_oos":   metricsMap(oosLocked),
 			"current_oos":  metricsMap(oosCurrent),
 			"current_all":  metricsMap(allCurrent),
-			"picks":        picks,
 		}
 		if b, jerr := json.MarshalIndent(report, "", "  "); jerr == nil {
 			_ = os.WriteFile(*outPath, append(b, byte(10)), 0o644)
@@ -162,6 +161,7 @@ func metricsMap(r *quant.PortfolioResult) map[string]any {
 		"start": r.Start, "end": r.End, "days": r.Days,
 		"cagr": m.CAGR, "total": m.Total, "mdd": m.MDD, "sharpe": m.Sharpe, "bench_cagr": m.BenchCAGR,
 		"month_wins": r.MonthWins, "month_total": r.MonthTotal, "trades": r.Trades, "turnover": r.Turnover,
+		"curve": r.Curve,
 	}
 }
 
@@ -366,6 +366,10 @@ func selectIS(raw quant.RawData, a quant.Asset) (cand, float64, string) {
 		sort.Float64s(vals)
 		med := vals[len(vals)/2]
 		if med < math.Max(holdTotal, 0.7*c.total) {
+			continue
+		}
+		// 退化淘汰门槛：IS 最大回撤超过 25% 或夏普为负的候选直接排除。
+		if c.mdd < -0.25 || c.sharpe < 0 {
 			continue
 		}
 		if c.total > best.total {

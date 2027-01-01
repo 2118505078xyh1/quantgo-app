@@ -165,6 +165,8 @@ type PortfolioConfig struct {
 	PremiumMode string
 	// CategoryLimits 各类别权重上限（如 {"跨境":0.5,"商品":0.34}）；超过时该类持仓按比例缩减，剩余留现金。
 	CategoryLimits map[string]float64
+	// CashYield 现金年化收益率（默认 1.5%，按 244 日每日复利计入现金）。
+	CashYield float64
 }
 
 // PortfolioLegResult 单腿在组合里的状态与绩效。
@@ -185,6 +187,8 @@ type PortfolioLegResult struct {
 	CAGR       float64   `json:"cagr"`
 	BenchCAGR  float64   `json:"bench_cagr"`
 	Yearly     []YearRow `json:"yearly"`
+	PnL        float64   `json:"pnl"`
+	Category   string    `json:"category,omitempty"`
 }
 
 // PortfolioWeightPoint 一次再平衡后的腿权重。
@@ -229,6 +233,8 @@ type PortfolioResult struct {
 	// Trades 换仓次数；Turnover 年化换手率（成交额 / 平均净值 / 年）。
 	Trades   int     `json:"trades"`
 	Turnover float64 `json:"turnover"`
+	// CategoryPnL 各资产类别累计盈亏（元，基于初始资金 1 的净值口径）。
+	CategoryPnL map[string]float64 `json:"category_pnl,omitempty"`
 	// Error 构建失败时的说明（正常为空）。
 	Error string `json:"error,omitempty"`
 }
@@ -427,7 +433,7 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 }
 
 // pfSimulate 组合层面的撮合回测：一个现金账户 + 每腿持仓。
-func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, bench []float64, weights [][]float64, states []Regime, trades int, turnover float64, baseW, next []float64) {
+func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, bench []float64, weights [][]float64, states []Regime, trades int, turnover float64, baseW, next, legPnL []float64) {
 	cash := cfg.Cash
 	if cash <= 0 {
 		cash = DefaultOptions(false).Cash
@@ -485,6 +491,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 	curDate := ""
 	regimeCfg := cfg.Regime
 	peakNAV := cash
+	legPnL = make([]float64, len(legs))
 
 	// computeTarget 计算第 i 个交易日开盘执行的目标权重：信号/动量/波动/状态都取第 i-1 根收盘，
 	// 组合波动目标与回撤缩放只用第 i-1 日及之前的净值（无前视）。
@@ -769,6 +776,9 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 				locked[li] = 0
 			}
 		}
+		if cfg.CashYield > 0 && i > 0 {
+			cash *= 1 + cfg.CashYield/244.0
+		}
 		tgt, regime := computeTarget(i)
 		states[i] = regime
 		weights[i] = tgt
@@ -872,6 +882,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 			}
 			cash += float64(sh)*px - fee
 			turnover += float64(sh) * px
+			legPnL[o.li] += float64(sh)*px - fee
 			shares[o.li] -= sh
 			trades++
 		}
@@ -900,6 +911,7 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 				}
 				cash -= need
 				turnover += float64(sh) * px
+				legPnL[o.li] -= need
 				shares[o.li] += sh
 				locked[o.li] += sh
 				trades++
@@ -923,10 +935,15 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 		bench[i] = beq
 	}
 
+	if n > 0 {
+		for li, p := range legs {
+			legPnL[li] += float64(shares[li]) * p.bars[n-1].Close
+		}
+	}
 	// 最新收盘后的下一交易日目标权重（不参与回测撮合，只用于展示与模拟盘次日委托）。
 	nextTgt, _ := computeTarget(n)
 	next = nextTgt
-	return nav, bench, weights, states, trades, turnover, baseW, next
+	return nav, bench, weights, states, trades, turnover, baseW, next, legPnL
 }
 
 // pfBaseWeights 计算基准权重（Layer 4 的基准混合持有）：等权模式用 1/N，其余用全样本逆波动。
@@ -1041,7 +1058,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 			p.opt.MinCommission *= cfg.CostMult
 		}
 	}
-	nav, bench, weights, states, trades, turnover, _, next := pfSimulate(cfg, legs, dates)
+	nav, bench, weights, states, trades, turnover, _, next, legPnL := pfSimulate(cfg, legs, dates)
 
 	res := &Result{Dates: dates, NAV: nav, BenchNAV: bench}
 	m := ComputeMetrics(res, cfg.Cash)
@@ -1101,7 +1118,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	// 单腿结果
 	for li, p := range legs {
 		lg := PortfolioLegResult{
-			Code: p.code, Name: p.name,
+			Code: p.code, Name: p.name, Category: p.category,
 			Signal: p.sig[len(p.sig)-1],
 			Close:  p.bars[len(p.bars)-1].Close, Date: dates[len(dates)-1],
 		}
@@ -1121,7 +1138,20 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 		if len(p.bars) > 1 && p.bars[len(p.bars)-2].Close > 0 {
 			lg.ChangePct = p.bars[len(p.bars)-1].Close/p.bars[len(p.bars)-2].Close - 1
 		}
+		if li < len(legPnL) {
+			lg.PnL = legPnL[li]
+		}
 		out.Legs = append(out.Legs, lg)
+	}
+	out.CategoryPnL = map[string]float64{}
+	for li, p := range legs {
+		cat := p.category
+		if cat == "" {
+			cat = "其他"
+		}
+		if li < len(legPnL) {
+			out.CategoryPnL[cat] += legPnL[li]
+		}
 	}
 
 	// 相关度：全部腿两两（按各自卫星信号近似的策略日收益）相关性的平均值。
@@ -1163,7 +1193,7 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 		p.opt.ImpactCoeff *= 3
 		p.opt.MinCommission *= 3
 	}
-	sNav, sBench, _, _, _, _, _, _ := pfSimulate(stressCfg, sLegs, sDates)
+	sNav, sBench, _, _, _, _, _, _, _ := pfSimulate(stressCfg, sLegs, sDates)
 	out.Stress = ComputeMetrics(&Result{Dates: sDates, NAV: sNav, BenchNAV: sBench}, cfg.Cash)
 
 	// 权重历史：每月一条

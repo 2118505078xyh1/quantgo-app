@@ -25,7 +25,7 @@
 - **月度胜率**：组合统计自然月收益，区分「月度跑赢基准比例」与「月度正收益比例」。
 - **口径**：统一从 2021-01-01 起算至 2026-12-31（指标用更早数据预热）；前复权（动态读取新浪 hfq.js）；ETF 成本（佣金 0.025%、最低 5 元、免印花税、滑点 0.025%、冲击 0.1）、100 股/手、±10% 涨跌停、量限 10%、T+1/T+0 按标的；量限与冲击成本用前一根 bar 的成交量/额（开盘已知）。
 - **前端脱敏说明**：公开页面与公开 `snapshot.json` 已移除策略名、参数、信号、单只明细和历史权重；但**仓库源码仍是公开的**，且本项目的策略逻辑仍可从源码阅读，因此这只是“降低暴露”，不是真正保密。真正保密需要把仓库改为私有并把站点放到 Cloudflare Access 之类的登录后面。
-- 本地/私有使用可查看保留的 `docs/index.html` 详细页（该页不参与公网部署）。
+
 
 
 ## 治理、风控与归档（2027-01 新增）
@@ -36,7 +36,7 @@
 - **每日归档与提醒**：`cmd/archive` 每个新交易日向 `data/daily_snapshots.jsonl` 追加一行（同一交易日幂等），记录持仓变化、回撤超 10%/15%、数据陈旧、双源校验异常、对账异常；`data/alerts.jsonl` 留存历史，新提醒由 Actions 自动创建 GitHub Issue。
 - **对账**：`go run ./cmd/reconcile -ledger paper/ledger.json -snapshot web-dist/snapshot.json -out data/reconciliation.json` 校验账本日期/目标权重/整手/最低佣金等；传入 `-broker broker_positions.json`（`{"512690": 41600}`）可对券商实际持仓逐只比对。
 - **CI 门禁**：push 部署前和 PR 都会跑 `go vet`、`go test ./...`、前端 JS 语法检查、策略冻结校验；任一失败不部署。
-- **实盘执行默认规则**：单腿上限 25%、类别上限（股票 67% / 跨境 67% / 商品 50%）、QDII/LOF 已知溢价 >5% 跳过买入（skip）、1% 再平衡容忍带；2021-2026：年化 43.30%、最大回撤 -7.79%、夏普 2.36、OOS 62.73%、3 倍成本 38.39%。
+- **实盘执行默认规则**：单腿上限 25%、类别上限（股票 67% / 跨境 67% / 商品 50%）、QDII/LOF 已知溢价 >5% 跳过买入（skip）、1% 再平衡容忍带；2021-2026：年化 43.46%、最大回撤 -7.75%、夏普 2.37、OOS 62.99%、3 倍成本 38.53%（含 1.5% 现金收益）。
 
 ## 模拟盘与实盘前检查
 
@@ -113,7 +113,8 @@ cmd/strategysearch/    研究用：策略网格搜索
 cmd/walkforward/       研究用：滚动样本外检验
 cmd/paper/             纸面模拟盘：按目标权重次日开盘模拟成交、盯市与回撤记录
 paper/ledger.json      模拟盘账本（初始资金 10 万，基准日 2026-12-29）
-docs/index.html        网页看板（直连新浪 + quant.wasm 实时计算，snapshot.json 兜底）
+docs/public.html       公开组合汇总页面（脱敏快照，不含策略细节）
+docs/public.js         公开页面脚本
 assets/                logo.svg 与生成的 Icon.png
 cmd/genicon/           SVG → PNG 图标生成器
 scripts/release.sh     一键构建并发布 GitHub Release
@@ -123,3 +124,17 @@ nsgo.yaml              旧 App 配置（图标、目标平台、签名、更新�
 ## 许可证
 
 GPL-3.0，与 [quantgo](https://github.com/2118505078xyh1/quantgo) 一致。
+
+## 2027-01 增强项（17 项清单落地）
+
+- **参数集成研究能力**：`Asset.Ensemble=true` 可启用参数邻域等权集成；实测全量启用年化降到 30.76%，因此默认关闭，仅保留能力。
+- **Walk-forward 淘汰规则**：IS 选参时排除回撤超过 25% 或夏普为负的候选；`data/walkforward.json` 同步输出曲线，公开页展示样本外参考卡。
+- **心跳/Webhook**：`HEARTBEAT_URL`、`NOTIFY_WEBHOOK` Secrets 可选配置；未配置时回退 GitHub Issue。
+- **历史缓存**：`data/nav/<code>.json` 增量缓存 QDII/LOF 净值，后续快照只抓最近 7 天；`health.json` 记录 `premium_ok/premium_expected`，缺失会告警。
+- **交易闭环**：`cmd/paper` 输出 `data/orders.csv`；`cmd/slippage` 导入券商成交 CSV 算滑点；`cmd/reconcile -broker` 对账；`cmd/capacity` 给出 10 万/100 万/1000 万规模冲击与建仓天数。
+- **现金管理**：组合默认 `CashYield=1.5%`；模拟盘 `-cash-yield` 同步计息。
+- **归因**：组合结果新增每腿 `pnl` 与 `category_pnl`（股票/跨境/商品），公开页显示类别累计盈亏。
+- **页面**：精确年度收益（脱敏快照保留 `yearly`）、类别暴露、当前持仓溢价、滚动波动、模拟盘最近成交、每日归档表、Walk-forward 样本外卡。
+- **隐私**：`data/strategy_manifest.json` 只保留版本/冻结时间/复核日期/哈希，不再写策略参数；`data/walkforward.json` 不再包含每只入选参数；源码仍公开。
+- **清理**：移除旧 `app.go`、`cmd/wasm`、`docs/index.html`、`internal/quant/wasm.go`。
+- 运维手册见 [docs/OPERATIONS.md](docs/OPERATIONS.md)。

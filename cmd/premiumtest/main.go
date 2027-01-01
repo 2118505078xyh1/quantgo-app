@@ -24,7 +24,7 @@ func main() {
 		fmt.Println("抓取行情失败：", err)
 		return
 	}
-	quant.FetchPremiums(ctx, &http.Client{Timeout: 25 * time.Second}, &raw)
+	quant.FetchPremiumsCached(ctx, &http.Client{Timeout: 25 * time.Second}, &raw, "")
 
 	run := func(name string, mod func(c *quant.PortfolioConfig)) {
 		cfg := quant.DefaultPortfolioConfig()

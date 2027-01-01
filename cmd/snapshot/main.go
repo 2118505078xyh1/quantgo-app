@@ -23,6 +23,7 @@ import (
 func main() {
 	out := flag.String("out", "snapshot.json", "输出 snapshot.json 路径")
 	healthOut := flag.String("health-out", "", "写出数据源校验/新鲜度状态 JSON（可选）")
+	navCache := flag.String("nav-cache", "data/nav", "基金净值增量缓存目录（空字符串关闭）")
 	flag.Parse()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -34,7 +35,7 @@ func main() {
 		os.Exit(1)
 	}
 	// 溢价过滤需要历史净值序列（QDII/LOF），在服务端抓取后填入 raw.Premium。
-	quant.FetchPremiums(ctx, &http.Client{Timeout: 25 * time.Second}, &raw)
+	premiumOK := quant.FetchPremiumsCached(ctx, &http.Client{Timeout: 25 * time.Second}, &raw, *navCache)
 	snap := quant.BuildSnapshot(raw)
 	quant.EnrichMarketData(ctx, &snap, raw)
 	badChecks := 0
@@ -50,6 +51,7 @@ func main() {
 	if *healthOut != "" {
 		health := map[string]any{
 			"assets": len(snap.Assets), "source_checks_total": len(snap.SourceChecks), "source_checks_bad": badChecks,
+			"premium_expected": 6, "premium_ok": premiumOK,
 			"latest_date": snap.Portfolio.End, "generated_at": time.Now().Format("2006-01-02 15:04:05"),
 		}
 		if hb, herr := json.MarshalIndent(health, "", "  "); herr == nil {
@@ -87,17 +89,16 @@ func publicSnapshot(snap quant.Snapshot) map[string]any {
 	var m map[string]any
 	_ = json.Unmarshal(raw, &m)
 	delete(m, "assets")
-	delete(m, "quotes")
 	delete(m, "source_checks")
 	if p, ok := m["portfolio"].(map[string]any); ok {
-		for _, k := range []string{"weights", "state", "state_text", "budget", "vol_target", "use_regime", "weight_mode", "rank_mode", "rank_n", "max_holdings", "holdings", "yearly", "monthly", "state_series", "trades", "turnover"} {
+		for _, k := range []string{"weights", "state", "state_text", "budget", "vol_target", "use_regime", "weight_mode", "rank_mode", "rank_n", "max_holdings", "holdings", "monthly", "state_series", "trades", "turnover"} {
 			delete(p, k)
 		}
 		if legs, ok := p["legs"].([]any); ok {
 			for _, lv := range legs {
 				if lm, ok := lv.(map[string]any); ok {
 					for k := range lm {
-						if k != "code" && k != "name" && k != "weight" {
+						if k != "code" && k != "name" && k != "weight" && k != "category" {
 							delete(lm, k)
 						}
 					}

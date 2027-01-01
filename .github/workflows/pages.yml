@@ -53,12 +53,14 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTIFY_WEBHOOK: ${{ secrets.NOTIFY_WEBHOOK }}
         run: |
           go run ./cmd/archive -snapshot web-dist/snapshot.json -archive data/daily_snapshots.jsonl -alerts data/alerts.jsonl -pending data/alerts_pending.txt -health web-dist/health.json -reconcile data/reconciliation.json
           if [ -s data/alerts_pending.txt ]; then
             first=$(head -n 1 data/alerts_pending.txt | sed 's/^- //' | cut -c1-60)
             title="[QuantGo 提醒] $(date -u +%F) $first"
             gh issue create --title "$title" --body-file data/alerts_pending.txt || echo "创建提醒 issue 失败"
+            if [ -n "$NOTIFY_WEBHOOK" ]; then WEBHOOK_URL="$NOTIFY_WEBHOOK" bash scripts/notify.sh data/alerts_pending.txt || true; fi
             rm -f data/alerts_pending.txt
           fi
       - name: Commit ledger and daily data
@@ -81,7 +83,10 @@ jobs:
       - name: Assemble static site
         run: |
           cp docs/public.html web-dist/index.html
+          cp docs/public.js web-dist/public.js
           cp paper/ledger.json web-dist/paper_ledger.json
+          cp data/daily_snapshots.jsonl web-dist/history.jsonl
+          cp data/walkforward.json web-dist/walkforward.json
           touch web-dist/.nojekyll
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -97,3 +102,9 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Heartbeat ping (dead-man's switch)
+        if: success()
+        env:
+          HEARTBEAT_URL: ${{ secrets.HEARTBEAT_URL }}
+        run: |
+          if [ -n "$HEARTBEAT_URL" ]; then curl -fsS -m 10 "$HEARTBEAT_URL" >/dev/null || echo "心跳发送失败"; else echo "HEARTBEAT_URL 未配置，跳过"; fi

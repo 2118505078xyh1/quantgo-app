@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -468,6 +469,8 @@ func main() {
 	ledgerPath := flag.String("ledger", "paper/ledger.json", "模拟盘账本 JSON 路径")
 	reset := flag.Bool("reset", false, "清空账本、用最新收盘重新初始化")
 	maxPremium := flag.Float64("max-premium", quant.DefaultPortfolioConfig().MaxPremium, "QDII/LOF 买入溢价率上限（默认 0.05=5%；0 关闭；回测已包含 skip 5% 过滤）")
+	ordersPath := flag.String("orders", "data/orders.csv", "次日参考委托清单 CSV 输出路径（空字符串关闭）")
+	cashYield := flag.Float64("cash-yield", quant.DefaultPortfolioConfig().CashYield, "现金年化收益率（默认 1.5%，按 244 日计入）")
 	flag.Parse()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -535,6 +538,9 @@ func main() {
 		}
 	}
 	for _, d := range processDates {
+		if *cashYield > 0 {
+			l.Cash *= 1 + *cashYield/244.0
+		}
 		corp := applyCorporateActions(l, raw, l.LastDate, d)
 		trades := executeTargets(l, m, d, quotes, *maxPremium)
 		eq := markToClose(l, m, d)
@@ -564,6 +570,11 @@ func main() {
 		if err := saveLedger(*ledgerPath, l); err != nil {
 			fmt.Fprintln(os.Stderr, "保存账本失败：", err)
 			os.Exit(1)
+		}
+	}
+	if *ordersPath != "" {
+		if err := writeOrders(*ordersPath, l, m, quotes, *maxPremium); err != nil {
+			fmt.Fprintln(os.Stderr, "写委托清单失败：", err)
 		}
 	}
 	printStatus(l, m, quotes, *maxPremium)
@@ -654,4 +665,75 @@ func sumWeights(m map[string]float64) float64 {
 		s += v
 	}
 	return s
+}
+
+// writeOrders 输出下一交易日的参考委托清单 CSV（按最新收盘价估算股数，供实盘前人工核对）。
+// 仅作参考，不构成自动下单指令。已按 1% 再平衡容忍带过滤微小调仓，并标注高溢价跳过。
+func writeOrders(path string, l *Ledger, m *market, quotes map[string]quant.PriceQuote, maxPremium float64) error {
+	date := l.LastDate
+	if len(l.History) > 0 {
+		date = l.History[len(l.History)-1].Date
+	}
+	eq := l.Cash
+	prices := map[string]float64{}
+	for _, code := range m.codes {
+		if b, _, ok := m.bar(code, date); ok {
+			prices[code] = b.Close
+			if sh := l.Positions[code]; sh > 0 {
+				eq += float64(sh) * b.Close
+			}
+		}
+	}
+	band := quant.DefaultPortfolioConfig().RebalanceBand
+	type row struct{ code, side, shares, price, weight, reason string }
+	var out []row
+	for _, code := range m.codes {
+		px := prices[code]
+		if px <= 0 || eq <= 0 {
+			continue
+		}
+		w := l.PendingTargets[code]
+		target := int(w*eq/(px*float64(lot))) * lot
+		cur := l.Positions[code]
+		if w > 0 && cur > 0 {
+			curW := float64(cur) * px / eq
+			if math.Abs(w-curW) <= band {
+				continue
+			}
+		}
+		delta := target - cur
+		if delta == 0 {
+			continue
+		}
+		side := "买入"
+		reason := "目标权重"
+		if delta < 0 {
+			side = "卖出"
+			delta = -delta
+		} else if maxPremium > 0 && premiumFilterCode(code) {
+			if q, ok := quotes[code]; ok && q.HasIOPV && q.Premium > maxPremium {
+				side = "跳过买入"
+				reason = fmt.Sprintf("溢价 %.1f%% > %.1f%%", q.Premium*100, maxPremium*100)
+			}
+		}
+		out = append(out, row{code, side, fmt.Sprintf("%d", delta), fmt.Sprintf("%.3f", px), fmt.Sprintf("%.2f%%", w*100), reason})
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Write([]byte{0xEF, 0xBB, 0xBF}); err != nil {
+		return err
+	}
+	cw := csv.NewWriter(f)
+	_ = cw.Write([]string{"date", "code", "side", "shares", "ref_price", "target_weight", "reason"})
+	for _, r := range out {
+		_ = cw.Write([]string{date, r.code, r.side, r.shares, r.price, r.weight, r.reason})
+	}
+	cw.Flush()
+	return cw.Error()
 }

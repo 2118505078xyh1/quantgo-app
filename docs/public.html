@@ -40,6 +40,10 @@ main{padding:16px 16px 24px;display:grid;grid-template-columns:repeat(auto-fit,m
 .pfleg{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:2px 0;font-variant-numeric:tabular-nums}
 .ct{font-size:11px;color:var(--muted);margin:9px 0 3px}
 canvas{width:100%;display:block;background:#fcfbf7;border-radius:3px;border:1px solid var(--line-soft)}
+table{width:100%;border-collapse:collapse;margin-top:6px;font-size:11px;font-variant-numeric:tabular-nums}
+th,td{padding:4px 5px;border-bottom:1px solid var(--line-soft);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
 .yeargrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;margin-top:6px}
 .ycard{background:var(--tile);border:1px solid var(--line-soft);border-radius:4px;padding:6px 8px}
 .ytitle{font-size:11px;color:var(--muted);margin-bottom:2px}
@@ -67,110 +71,6 @@ canvas{width:100%;display:block;background:#fcfbf7;border-radius:3px;border:1px 
   <div>2021-01-01 ~ 2026-12-31 · 前复权 · 含成本 · 数据来自同源快照 · 仅供研究，不构成投资建议。</div>
   <div class="muted" style="margin-top:4px">页面仅展示组合汇总与当前持仓；策略细节不在此公开页面展示。</div>
 </footer>
-<script>
-function isNum(v){return typeof v==='number'&&!isNaN(v)}
-function pct(v){return isNum(v)?((v>=0?'+':'')+(v*100).toFixed(2)+'%'):'-'}
-function num(v,d){return isNum(v)?v.toFixed(d===undefined?2:d):'-'}
-function clsPct(v){if(!isNum(v))return 'muted';return v>=0?'up':'dn'}
-function tile(l,v,c,sm){return '<div class="tile"><div class="tl">'+l+'</div><div class="tv'+(sm?' sm':'')+' '+(c||'')+'">'+v+'</div></div>'}
-function drawChart(id,lines,dates,height){
-  var cv=document.getElementById(id); if(!cv) return;
-  var W=cv.clientWidth||680,H=height||200,dpr=Math.min(window.devicePixelRatio||1,2);
-  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width='100%';cv.style.height=H+'px';
-  var ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
-  var L=54,R=10,T=16,B=24,n=lines[0].data.length;if(!n)return;
-  var lo=1e30,hi=-1e30;lines.forEach(function(ln){ln.data.forEach(function(v){if(v<lo)lo=v;if(v>hi)hi=v})});
-  if(!(hi>lo))hi=lo+1;var pad=(hi-lo)*0.08;hi+=pad;lo-=pad;
-  ctx.font='11px sans-serif';
-  for(var g=0;g<=4;g++){var gy=T+(H-T-B)*g/4,gv=hi-(hi-lo)*g/4;ctx.strokeStyle='#e6e2d8';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(L,gy);ctx.lineTo(W-R,gy);ctx.stroke();ctx.fillStyle='#6b7280';ctx.textAlign='right';ctx.fillText(gv.toFixed(2),L-5,gy+3)}
-  if(dates&&dates.length>=n){ctx.fillStyle='#6b7280';ctx.textAlign='center';[0,Math.floor((n-1)/2),n-1].forEach(function(idx){var x=L+(W-L-R)*(n>1?idx/(n-1):0);ctx.fillText(dates[idx],x,H-7)})}
-  lines.forEach(function(ln){ctx.strokeStyle=ln.color;ctx.lineWidth=ln.width||1.8;ctx.beginPath();for(var i=0;i<n;i++){var x=L+(W-L-R)*(n>1?i/(n-1):0);var y=T+(H-T-B)*(hi-ln.data[i])/(hi-lo);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.stroke()});
-  var lx=L+2;lines.forEach(function(ln){ctx.fillStyle=ln.color;ctx.textAlign='left';ctx.fillText('■ '+ln.name,lx,12);lx+=16+ln.name.length*11});
-}
-var lastData=null;
-function render(data){
-  lastData=data;var p=data.portfolio||{},m=p.metrics||{};
-  var invested=0,hold='';
-  var lw=p.latest_weights||[];
-  (p.legs||[]).forEach(function(l,i){var w=lw[i]||0;invested+=w;if(w>0){hold+='<div class="pfleg"><b>'+l.code+' '+(l.name||'')+'</b><span>'+pct(w)+'</span></div>'}});
-  var cash=Math.max(0,1-invested);
-  hold+='<div class="pfleg" style="border-top:1px solid var(--line-soft);margin-top:4px;padding-top:4px"><b>现金</b><span>'+pct(cash)+'</span></div>';
-  var s='<section class="card pf"><div class="pfhead"><div class="pfname">组合</div>'+
-    '<span class="pill">敞口 '+pct(p.exposure)+'</span>'+
-    (isNum(p.drawdown_from_peak)?'<span class="pill">当前回撤 '+pct(p.drawdown_from_peak)+'</span>':'')+
-    '<span class="pill">平均两两相关 '+num(p.correlation,3)+'</span>'+
-    (p.month_total>0?'<span class="pill">月度胜率 '+num(p.month_wins/p.month_total*100,1)+'%</span>':'')+'</div>'+
-    '<div class="muted" style="font-size:11px">区间 '+(p.start||'')+' ~ '+(p.end||'')+'（'+(p.days||0)+' 日）</div>'+
-    '<div class="tiles">'+
-    tile('策略年化',pct(m.cagr),clsPct(m.cagr))+
-    tile('基准年化',pct(m.bench_cagr),clsPct(m.bench_cagr))+
-    tile('年化超额',pct(m.cagr-m.bench_cagr),clsPct(m.cagr-m.bench_cagr))+
-    tile('最大回撤（策略/基准）',pct(m.mdd)+' / '+pct(m.bench_mdd),'muted',true)+
-    tile('夏普（策略/基准）',num(m.sharpe,2)+' / '+num(m.bench_sharpe,2),'muted')+
-    tile('IS 年化（2021-2023）',pct(p.is&&p.is.cagr)+' / '+pct(p.is&&p.is.bench_cagr),'muted',true)+
-    tile('OOS 年化（2024-2026）',pct(p.oos&&p.oos.cagr)+' / '+pct(p.oos&&p.oos.bench_cagr),'muted',true)+
-    tile('3 倍成本年化',pct(p.stress&&p.stress.cagr),'muted',true)+'</div>'+
-    '<div class="pfcols"><div class="pfcol"><h4>当前持仓 '+(p.end||'')+'</h4>'+hold+'</div></div>';
-  if(p.curve&&p.curve.dates&&p.curve.dates.length){s+='<div class="ct">分年度表现（每年起点=1，含成本）</div><div class="yeargrid" id="yeargrid"></div>'}
-  s+='</section>';
-  // 纸面表现
-  var pp=data.paper||{};
-  var ledger='';
-  s+='<section class="card pf"><div class="pfhead"><div class="pfname">2027 纸面表现</div><span class="pill">自动记录</span></div>';
-  if(pp.status==='active'){var pm=pp.metrics||{};s+='<div class="muted" style="font-size:11px">区间 '+(pp.start_date||'')+' ~ '+(pp.end_date||'')+'（'+(pp.days||0)+' 日）</div><div class="tiles">'+tile('策略年化',pct(pm.cagr),clsPct(pm.cagr))+tile('基准年化',pct(pm.bench_cagr),clsPct(pm.bench_cagr))+tile('最大回撤',pct(pm.mdd)+' / '+pct(pm.bench_mdd),'muted',true)+tile('夏普',num(pm.sharpe,2)+' / '+num(pm.bench_sharpe,2),'muted')+'</div>';}
-  else{s+='<div class="muted" style="font-size:12px">'+(pp.message||'2027-01-01 起自动记录纸面表现（等待数据）')+'</div>'}
-  if(pp.curve&&pp.curve.dates&&pp.curve.dates.length){s+='<div class="ct">纸面净值 vs 基准</div><canvas id="cv-paper" style="height:170px"></canvas>'}
-  s+='</section>';
-  document.getElementById('root').innerHTML=s;
-  if(p.curve&&p.curve.dates&&p.curve.dates.length){drawYears(p)}
-  if(pp.curve&&pp.curve.dates&&pp.curve.dates.length)drawChart('cv-paper',[{name:'纸面',color:'#1f4e79',data:pp.curve.strategy},{name:'基准',color:'#b07a2a',data:pp.curve.bench}],pp.curve.dates,170);
-  var st=document.getElementById('snap-time');if(st)st.textContent='快照时间 '+(data.fetched_at||'—');
-  var bd=document.getElementById('live-badge');if(bd)bd.textContent='数据快照 · 自动刷新';
-}
-var CACHE_KEY='quantgo_public_snapshot_v1';
-var CACHE_TTL=8*60*60*1000; // 日线数据 8 小时有效，期间直接用缓存
-function readCache(){
-  try{var raw=localStorage.getItem(CACHE_KEY);if(!raw)return null;var o=JSON.parse(raw);if(!o||!o.data)return null;return o}catch(e){return null}
-}
-function writeCache(d){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),data:d}))}catch(e){}}
-function drawYears(p){
-  var g=document.getElementById('yeargrid'); if(!g) return;
-  var c=p.curve||{}; var ds=c.dates||[], ss=c.strategy||[], bb=c.bench||[];
-  if(!ds.length) return;
-  var years={}; for(var i=0;i<ds.length;i++){var y=String(ds[i]).slice(0,4); if(!years[y]) years[y]={i0:i,i1:i}; years[y].i1=i;}
-  var order=Object.keys(years).sort(); g.innerHTML='';
-  order.forEach(function(y){
-    var r=years[y], a=ss[r.i0], b=bb[r.i0];
-    var sArr=[],bArr=[],dArr=[];
-    for(var i=r.i0;i<=r.i1;i++){dArr.push(ds[i]);sArr.push(a>0?ss[i]/a:1);bArr.push(b>0?bb[i]/b:1)}
-    var retS=a>0?ss[r.i1]/a-1:0, retB=b>0?bb[r.i1]/b-1:0;
-    var card=document.createElement('div'); card.className='ycard';
-    card.innerHTML='<div class="ytitle">'+y+'　组合 '+pct(retS)+'　基准 '+pct(retB)+'</div><canvas id="cv-y-'+y+'" style="height:150px"></canvas>';
-    g.appendChild(card);
-  });
-  order.forEach(function(y){
-    var r=years[y], a=ss[r.i0], b=bb[r.i0];
-    var sArr=[],bArr=[],dArr=[];
-    for(var i=r.i0;i<=r.i1;i++){dArr.push(ds[i]);sArr.push(a>0?ss[i]/a:1);bArr.push(b>0?bb[i]/b:1)}
-    drawChart('cv-y-'+y,[{name:'组合',color:'#1f4e79',data:sArr},{name:'基准',color:'#b07a2a',data:bArr}],dArr,150);
-  });
-}
-function load(force){
-  if(!force){
-    var o=readCache();
-    if(o&&Date.now()-o.t<CACHE_TTL){render(o.data);var bg=document.getElementById('live-badge');if(bg)bg.textContent='缓存快照 · 8 小时内';return}
-  }
-  var btn=document.getElementById('btn-refresh');if(btn)btn.disabled=true;
-  var url=force?('snapshot.json?t='+Date.now()):'snapshot.json';
-  fetch(url,{cache:force?'no-store':'default'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(d){render(d);writeCache(d);var b=document.getElementById('btn-refresh');if(b){b.disabled=false;b.textContent='刷新'}}).catch(function(e){
-    var o=readCache();if(o){render(o.data);var bg=document.getElementById('live-badge');if(bg)bg.textContent='网络失败 · 使用缓存';return}
-    document.getElementById('snap-time').textContent='读取失败：'+e.message;var b=document.getElementById('btn-refresh');if(b){b.disabled=false;b.textContent='重试'}
-  })
-}
-document.getElementById('btn-refresh').addEventListener('click',function(){load(true)});
-load(false);
-// 每 30 分钟检查一次缓存是否过期；过期才请求，未过期不打扰。
-setInterval(function(){if(!document.hidden)load(false)},30*60*1000);
-</script>
+<script src="public.js"></script>
 </body>
 </html>

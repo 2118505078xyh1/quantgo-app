@@ -33,6 +33,7 @@ func DefaultPortfolioConfig() PortfolioConfig {
 		CategoryLimits: map[string]float64{"股票": 0.67, "跨境": 0.67, "商品": 0.50},
 		MaxPremium:     0.05, // QDII/LOF 已知溢价 >5% 时跳过买入（已有持仓不强制卖出）
 		PremiumMode:    "skip",
+		CashYield:      0.015, // 现金年化 1.5% 计入（货币基金/逆回购近似）
 		Cash:           DefaultOptions(false).Cash,
 	}
 }

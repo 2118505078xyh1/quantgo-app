@@ -114,6 +114,114 @@ func BuildSnapshot(raw RawData) Snapshot {
 }
 
 func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short string, w []float64, err error) {
+	params, name, short, w, err = strategyOfSingle(a, bars, closes)
+	if err != nil || !a.Ensemble || a.Strategy == "hold" || a.Strategy == "macd0" || a.Strategy == "" {
+		return
+	}
+	variants := strategyVariants(a)
+	if len(variants) <= 1 || len(w) == 0 {
+		return
+	}
+	sum := append([]float64(nil), w...)
+	cnt := 1
+	for _, v := range variants[1:] {
+		_, _, _, vw, verr := strategyOfSingle(v, bars, closes)
+		if verr != nil || len(vw) != len(sum) {
+			continue
+		}
+		for i := range sum {
+			sum[i] += vw[i]
+		}
+		cnt++
+	}
+	if cnt > 1 {
+		for i := range sum {
+			sum[i] /= float64(cnt)
+		}
+		params += fmt.Sprintf(" · %d参数等权集成", cnt)
+		w = sum
+	}
+	return
+}
+
+// strategyVariants 返回当前策略参数及其邻域参数（用于参数等权集成）。
+func strategyVariants(a Asset) []Asset {
+	out := []Asset{a}
+	switch a.Strategy {
+	case "tread":
+		base := a.effectiveTread()
+		for _, p := range []TREADParams{
+			{EntryN: max(2, base.EntryN-5), TrailPct: base.TrailPct, MaN: base.MaN},
+			{EntryN: base.EntryN + 5, TrailPct: base.TrailPct, MaN: base.MaN},
+			{EntryN: base.EntryN, TrailPct: math.Max(0.01, base.TrailPct-0.01), MaN: base.MaN},
+			{EntryN: base.EntryN, TrailPct: math.Min(0.60, base.TrailPct+0.02), MaN: base.MaN},
+		} {
+			if p != base && p.Validate() == nil {
+				pp := p
+				out = append(out, Asset{Strategy: "tread", Tread: &pp})
+			}
+		}
+	case "macd0vol":
+		base, vf := a.effectiveMACD(), a.effectiveVol()
+		fastAlt := base.Fast + 1
+		if fastAlt >= base.Slow {
+			fastAlt = max(1, base.Fast-1)
+		}
+		type combo struct {
+			p  Params
+			vf VolFilter
+		}
+		for _, c := range []combo{
+			{Params{Fast: fastAlt, Slow: base.Slow, Signal: base.Signal}, vf},
+			{Params{Fast: base.Fast, Slow: base.Slow + 5, Signal: base.Signal}, vf},
+			{base, VolFilter{N: vf.N, MaxVol: math.Max(0.05, vf.MaxVol-0.05)}},
+			{base, VolFilter{N: vf.N, MaxVol: vf.MaxVol + 0.05}},
+		} {
+			if c.p == base && c.vf == vf {
+				continue
+			}
+			pp, vv := c.p, c.vf
+			out = append(out, Asset{Strategy: "macd0vol", MACD: &pp, Vol: &vv})
+		}
+	case "ma":
+		base := a.effectiveMA()
+		for _, p := range []MAParams{
+			{N: max(2, base.N/2), Hyst: base.Hyst},
+			{N: base.N * 2, Hyst: base.Hyst},
+			{N: base.N, Hyst: math.Min(0.2, base.Hyst+0.01)},
+			{N: base.N, Hyst: math.Max(0, base.Hyst-0.01)},
+		} {
+			if p != base && p.Validate() == nil {
+				pp := p
+				out = append(out, Asset{Strategy: "ma", MA: &pp})
+			}
+		}
+	case "dualma":
+		base := a.effectiveDualMA()
+		for _, p := range []DualMAParams{
+			{Fast: base.Fast + 2, Slow: base.Slow},
+			{Fast: max(1, base.Fast/2), Slow: base.Slow},
+			{Fast: base.Fast, Slow: base.Slow + 20},
+			{Fast: base.Fast, Slow: max(base.Fast+1, base.Slow-10)},
+		} {
+			if p != base && p.Validate() == nil {
+				pp := p
+				out = append(out, Asset{Strategy: "dualma", DualMA: &pp})
+			}
+		}
+	case "tech":
+		base := a.effectiveTech()
+		for _, p := range TechNeighbors(base) {
+			if p != base {
+				pp := p
+				out = append(out, Asset{Strategy: "tech", Tech: &pp})
+			}
+		}
+	}
+	return out
+}
+
+func strategyOfSingle(a Asset, bars []Bar, closes []float64) (params, name, short string, w []float64, err error) {
 	switch a.Strategy {
 	case "tread":
 		p := a.effectiveTread()

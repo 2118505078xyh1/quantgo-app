@@ -73,6 +73,8 @@ type healthFile struct {
 	Assets            int    `json:"assets"`
 	SourceChecksTotal int    `json:"source_checks_total"`
 	SourceChecksBad   int    `json:"source_checks_bad"`
+	PremiumExpected   int    `json:"premium_expected"`
+	PremiumOK         int    `json:"premium_ok"`
 	LatestDate        string `json:"latest_date"`
 }
 
@@ -141,8 +143,13 @@ func main() {
 	if *healthPath != "" {
 		if b, err := os.ReadFile(*healthPath); err == nil {
 			var h healthFile
-			if json.Unmarshal(b, &h) == nil && h.SourceChecksBad > 0 {
-				alerts = append(alerts, fmt.Sprintf("双源校验异常 %d/%d 只（新浪 vs 腾讯日线不一致）", h.SourceChecksBad, h.SourceChecksTotal))
+			if json.Unmarshal(b, &h) == nil {
+				if h.SourceChecksBad > 0 {
+					alerts = append(alerts, fmt.Sprintf("双源校验异常 %d/%d 只（新浪 vs 腾讯日线不一致）", h.SourceChecksBad, h.SourceChecksTotal))
+				}
+				if h.PremiumExpected > 0 && h.PremiumOK < h.PremiumExpected {
+					alerts = append(alerts, fmt.Sprintf("溢价净值数据缺失：仅覆盖 %d/%d 只，溢价过滤可能失效", h.PremiumOK, h.PremiumExpected))
+				}
 			}
 		}
 	}

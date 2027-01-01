@@ -45,16 +45,27 @@ type portfolioSpec struct {
 	CategoryLimits map[string]float64 `json:"category_limits"`
 	MaxPremium     float64            `json:"max_premium"`
 	PremiumMode    string             `json:"premium_mode"`
+	CashYield      float64            `json:"cash_yield"`
 	UseRegime      bool               `json:"use_regime"`
 }
 
 type frozen struct {
-	Version   string        `json:"version"`
-	LockedAt  string        `json:"locked_at"`
-	Hash      string        `json:"hash"`
-	Note      string        `json:"note"`
-	Assets    []assetSpec   `json:"assets"`
-	Portfolio portfolioSpec `json:"portfolio"`
+	Version     string        `json:"version"`
+	LockedAt    string        `json:"locked_at"`
+	ReviewAfter string        `json:"review_after"`
+	Hash        string        `json:"hash"`
+	Note        string        `json:"note"`
+	Assets      []assetSpec   `json:"assets,omitempty"`
+	Portfolio   portfolioSpec `json:"portfolio,omitempty"`
+}
+
+// manifest 是落盘的公开清单：只保留版本、冻结时间、复核日期与哈希，不写策略参数。
+type manifest struct {
+	Version     string `json:"version"`
+	LockedAt    string `json:"locked_at"`
+	ReviewAfter string `json:"review_after"`
+	Hash        string `json:"hash"`
+	Note        string `json:"note"`
 }
 
 func current() frozen {
@@ -67,15 +78,16 @@ func current() frozen {
 		})
 	}
 	return frozen{
-		Version:  "v2027.01.01",
-		LockedAt: "2027-01-01",
-		Note:     "冻结当前每只标的策略与组合默认参数；修改任何策略/组合参数后必须重新运行 -out 并更新版本号，CI 会校验一致性。",
-		Assets:   assets,
+		Version:     "v2027.01.01",
+		LockedAt:    "2027-01-01",
+		ReviewAfter: "2027-07-01",
+		Note:        "冻结当前每只标的策略与组合默认参数；2027-07-01 前不调参，修改任何策略/组合参数后必须重新运行 -out 并更新版本号，CI 会校验一致性。",
+		Assets:      assets,
 		Portfolio: portfolioSpec{
 			MaxHoldings: cfg.MaxHoldings, RankN: cfg.RankN, WeightMode: cfg.WeightMode, RankMode: cfg.RankMode,
 			RenormHoldings: cfg.RenormHoldings, VolTarget: cfg.VolTarget, RebalanceBand: cfg.RebalanceBand,
 			MaxLegWeight: cfg.MaxLegWeight, CategoryLimits: cfg.CategoryLimits, MaxPremium: cfg.MaxPremium,
-			PremiumMode: cfg.PremiumMode, UseRegime: cfg.UseRegime,
+			PremiumMode: cfg.PremiumMode, CashYield: cfg.CashYield, UseRegime: cfg.UseRegime,
 		},
 	}
 }
@@ -99,7 +111,8 @@ func main() {
 			fmt.Fprintln(os.Stderr, "创建目录失败：", err)
 			os.Exit(1)
 		}
-		b, _ := json.MarshalIndent(cur, "", "  ")
+		m := manifest{Version: cur.Version, LockedAt: cur.LockedAt, ReviewAfter: cur.ReviewAfter, Hash: cur.Hash, Note: cur.Note}
+		b, _ := json.MarshalIndent(m, "", "  ")
 		if err := os.WriteFile(*out, append(b, '\n'), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, "写入失败：", err)
 			os.Exit(1)

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
 	"sync"
 	"time"
@@ -107,9 +109,14 @@ func premiumSeriesFromNAV(bars []Bar, nav map[string]float64) []float64 {
 	return prem
 }
 
-// FetchPremiums 为 QDII/LOF 标的抓取历史净值并填充 raw.Premium（供溢价过滤回测/模拟盘使用）。
-// 抓取失败时静默跳过该标的（对应 Premium 为空，不做溢价过滤）。
-func FetchPremiums(ctx context.Context, client *http.Client, raw *RawData) {
+// FetchPremiums 为 QDII/LOF 标的抓取历史净值并填充 raw.Premium（供应价过滤回测/模拟盘使用）。
+// 返回成功覆盖的标的数量；抓取失败时跳过该标的（对应 Premium 为空，不做溢价过滤）。
+func FetchPremiums(ctx context.Context, client *http.Client, raw *RawData) int {
+	return FetchPremiumsCached(ctx, client, raw, "")
+}
+
+// FetchPremiumsCached 带磁盘增量缓存（cacheDir/<code>.json）：已有缓存时只抓取最近变更部分并合并。
+func FetchPremiumsCached(ctx context.Context, client *http.Client, raw *RawData, cacheDir string) int {
 	if raw.Premium == nil {
 		raw.Premium = map[string][]float64{}
 	}
@@ -124,19 +131,53 @@ func FetchPremiums(ctx context.Context, client *http.Client, raw *RawData) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			nav, err := fetchFundNAV(ctx, client, code, "2019-12-01", time.Now().Format("2006-01-02"))
+			known := map[string]float64{}
+			cachePath := ""
+			if cacheDir != "" {
+				cachePath = filepath.Join(cacheDir, code+".json")
+				if b, err := os.ReadFile(cachePath); err == nil {
+					_ = json.Unmarshal(b, &known)
+				}
+			}
+			start := "2019-12-01"
+			if len(known) > 0 {
+				var maxD string
+				for d := range known {
+					if d > maxD {
+						maxD = d
+					}
+				}
+				if t, err := time.Parse("2006-01-02", maxD); err == nil {
+					start = t.AddDate(0, 0, -7).Format("2006-01-02")
+				}
+			}
+			nav, err := fetchFundNAV(ctx, client, code, start, time.Now().Format("2006-01-02"))
 			if err == nil && len(nav) > 0 {
-				ch <- result{code: code, nav: nav}
+				for d, v := range nav {
+					known[d] = v
+				}
+				if cachePath != "" {
+					_ = os.MkdirAll(filepath.Dir(cachePath), 0o755)
+					if b, jerr := json.Marshal(known); jerr == nil {
+						_ = os.WriteFile(cachePath, b, 0o644)
+					}
+				}
+			}
+			if len(known) > 0 {
+				ch <- result{code: code, nav: known}
 			}
 		}()
 	}
 	wg.Wait()
 	close(ch)
+	covered := 0
 	for r := range ch {
 		bars := raw.Daily[r.code]
 		if len(bars) == 0 {
 			continue
 		}
 		raw.Premium[r.code] = premiumSeriesFromNAV(bars, r.nav)
+		covered++
 	}
+	return covered
 }

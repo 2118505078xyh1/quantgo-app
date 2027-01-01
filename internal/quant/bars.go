@@ -29,7 +29,9 @@ type Asset struct {
 	// LimitPct 涨跌停幅度（0 = 默认 10%；创业板/科创板 ETF 为 20%）。
 	LimitPct float64
 	// Category 资产类别：股票 / 跨境 / 商品（用于组合层类别上限）。
-	Category     string
+	Category string
+	// Ensemble 是否启用参数邻域等权集成（默认关闭：实测会明显降低收益，仅保留研究能力）。
+	Ensemble     bool
 	Strategy     string // "tread" / "macd0vol" / "macd0" / "ma" / "dualma" / "tech" / "hold"
 	Actions      []Action
 	MinuteScales []int
@@ -108,7 +110,6 @@ func (a Asset) effectiveTech() TechParams {
 //   - 513500：2022-03-30 份额 1→2（拆分），此前 × 0.5；
 //   - 512890：2021-10-25 份额 1→2（拆分），此前 × 0.5；
 //   - 510300：历年分红按除息日收盘折算（2019-01-16 起共 8 次，因子约 0.9747~0.9871）。
-//
 var Assets = []Asset{
 	{
 		Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
