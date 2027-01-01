@@ -60,15 +60,13 @@ go generate .
 # 纯逻辑测试（抓取解析、前复权、策略计算、回测、快照、组合）
 go test ./internal/...
 
-# 全部测试（含 NSGo 界面测试）
+# 全部测试 + 前端语法 + 策略冻结校验
 go test ./...
-
-# 桌面开发运行旧 App
-go tool nsgo dev
-
-# 打包旧 App（需要 keys/ 下的签名与更新密钥，见 scripts/release.sh）
-go tool nsgo build
+node scripts/check_js.js
+go run ./cmd/strategyfreeze -check data/strategy_manifest.json
 ```
+
+旧 NSGo App 界面（`app.go`、`cmd/wasm`）已在 2027-01 清理，当前只保留研究内核与公开汇总页面。
 
 研究辅助命令（不暴露策略细节）：
 
@@ -76,8 +74,8 @@ go tool nsgo build
 # 对研究池做策略网格搜索（读新浪行情，输出本地 JSON 供研究）
 go run ./cmd/strategysearch -top 8 -out search.json
 
-# 滚动样本外检验（2020-2023 选策略锁定，跑 2024-2026）
-go run ./cmd/walkforward
+# 滚动样本外检验（2021-2023 选策略锁定，跑 2024-2026）
+go run ./cmd/walkforward -out data/walkforward.json
 
 # 模拟盘：每日收盘后更新账本，输出下一交易日目标权重
 go run ./cmd/paper -cash 100000 -ledger paper/ledger.json
@@ -105,20 +103,26 @@ bash scripts/release.sh --no-release # 只构建
 ## 目录
 
 ```
-app.go                 NSGo 旧版界面（已暂停发版）
-internal/quant/        纯 Go 内核：行情解析、前复权、策略计算、撮合回测、组合、快照、wasm 入口
-cmd/snapshot/          Actions 用：抓行情 → 计算快照 → 写 snapshot.json
-cmd/wasm/              编译 quant.wasm：网页在浏览器里用同一套 Go 内核实时计算
+internal/quant/        纯 Go 内核：行情解析、前复权、策略计算、撮合回测、组合、快照、溢价
+cmd/snapshot/          Actions 用：抓行情 → 溢价/双源 → 脱敏快照与 health.json
+cmd/paper/             纸面模拟盘 + 次日委托清单 data/orders.csv
+cmd/archive/           每日归档 data/daily_snapshots.jsonl 与告警 data/alerts.jsonl
+cmd/reconcile/         账本/快照/券商持仓对账
+cmd/slippage/          券商成交 CSV 与纸面成交滑点对比
+cmd/capacity/          不同资金规模容量/冲击评估
+cmd/strategyfreeze/    策略与组合参数冻结/CI 校验
 cmd/strategysearch/    研究用：策略网格搜索
-cmd/walkforward/       研究用：滚动样本外检验
-cmd/paper/             纸面模拟盘：按目标权重次日开盘模拟成交、盯市与回撤记录
+cmd/walkforward/       研究用：样本外检验与报告
+cmd/premiumtest/       研究用：QDII/LOF 溢价过滤对照
+cmd/premiumtest 外的数据文件：data/daily_snapshots.jsonl、alerts.jsonl、reconciliation.json、walkforward.json、capacity.json、orders.csv、nav/ 缓存、strategy_manifest.json
 paper/ledger.json      模拟盘账本（初始资金 10 万，基准日 2026-12-29）
 docs/public.html       公开组合汇总页面（脱敏快照，不含策略细节）
 docs/public.js         公开页面脚本
+docs/OPERATIONS.md     运维手册
 assets/                logo.svg 与生成的 Icon.png
-cmd/genicon/           SVG → PNG 图标生成器
-scripts/release.sh     一键构建并发布 GitHub Release
-nsgo.yaml              旧 App 配置（图标、目标平台、签名、更新）
+scripts/check_js.js    前端 JS 语法检查
+scripts/notify.sh      webhook 推送脚本
+scripts/release.sh     旧 APK 发版脚本（仅存档）
 ```
 
 ## 许可证

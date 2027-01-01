@@ -404,3 +404,101 @@ func TestPortfolioRebalanceBand(t *testing.T) {
 		t.Fatalf("容忍带应减少调仓次数：exact=%d band=%d", tExact, tBand)
 	}
 }
+
+// TestPortfolioCategoryLimits 类别上限生效：同一类别多腿总权重不超过上限。
+func TestPortfolioCategoryLimits(t *testing.T) {
+	mk := func(code string) PortfolioLeg {
+		b := flatBars(150, 1, 0.001, "2024-01-01")
+		cl := make([]float64, len(b))
+		sig := make([]float64, len(b))
+		for j := range b {
+			cl[j] = b[j].Close
+			sig[j] = 1
+		}
+		opt := DefaultOptions(false)
+		opt.Cash = 1_000_000
+		return PortfolioLeg{Code: code, Name: code, Bars: b, Closes: cl, Signal: sig, Opt: opt, Category: "股票"}
+	}
+	cfg := PortfolioConfig{
+		Legs: []PortfolioLeg{mk("A"), mk("B")}, Regime: DefaultRegimeConfig(), MaxHoldings: 2, RankN: 10,
+		RenormHoldings: true, CategoryLimits: map[string]float64{"股票": 0.4}, Cash: 1_000_000, Start: "2024-01-01",
+	}
+	r, err := RunPortfolio(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := 0.0
+	for _, w := range r.LatestWeights {
+		sum += w
+	}
+	if sum > 0.4+1e-9 {
+		t.Fatalf("类别上限未生效：权重和=%.4f", sum)
+	}
+}
+
+// TestPortfolioPremiumSkip 高溢价腿被跳过买入（skip 模式），不产生该腿盈亏。
+func TestPortfolioPremiumSkip(t *testing.T) {
+	mk := func(code string, premium float64) PortfolioLeg {
+		b := flatBars(150, 1, 0.002, "2024-01-01")
+		cl := make([]float64, len(b))
+		sig := make([]float64, len(b))
+		prem := make([]float64, len(b))
+		for j := range b {
+			cl[j] = b[j].Close
+			sig[j] = 1
+			prem[j] = premium
+		}
+		opt := DefaultOptions(false)
+		opt.Cash = 1_000_000
+		return PortfolioLeg{Code: code, Name: code, Bars: b, Closes: cl, Signal: sig, Premium: prem, Opt: opt}
+	}
+	run := func(maxPrem float64) float64 {
+		cfg := PortfolioConfig{
+			Legs: []PortfolioLeg{mk("CHEAP", 0.0), mk("RICH", 0.20)}, Regime: DefaultRegimeConfig(),
+			MaxHoldings: 2, RankN: 10, RenormHoldings: true, MaxPremium: maxPrem, PremiumMode: "skip",
+			Cash: 1_000_000, Start: "2024-01-01",
+		}
+		r, err := RunPortfolio(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range r.Legs {
+			if l.Code == "RICH" {
+				return l.PnL
+			}
+		}
+		return 0
+	}
+	if pnl := run(0.05); pnl != 0 {
+		t.Fatalf("高溢价腿不应有成交/盈亏，得到 %.2f", pnl)
+	}
+	if pnl := run(0); pnl <= 0 {
+		t.Fatalf("关闭过滤后 RICH 应产生正盈亏，得到 %.2f", pnl)
+	}
+}
+
+// TestPortfolioCashYield 空仓时现金按年化收益率复利增长。
+func TestPortfolioCashYield(t *testing.T) {
+	mk := func(code string) PortfolioLeg {
+		b := flatBars(250, 1, 0.001, "2024-01-01")
+		cl := make([]float64, len(b))
+		sig := make([]float64, len(b)) // 信号恒 0
+		for j := range b {
+			cl[j] = b[j].Close
+		}
+		opt := DefaultOptions(false)
+		opt.Cash = 1_000_000
+		return PortfolioLeg{Code: code, Name: code, Bars: b, Closes: cl, Signal: sig, Opt: opt}
+	}
+	cfg := PortfolioConfig{
+		Legs: []PortfolioLeg{mk("A"), mk("B")}, Regime: DefaultRegimeConfig(), MaxHoldings: 2, RankN: 10,
+		RenormHoldings: true, CashYield: 0.05, Cash: 1_000_000, Start: "2024-01-01",
+	}
+	r, err := RunPortfolio(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Metrics.Total < 0.04 {
+		t.Fatalf("现金收益未计入：total=%.4f", r.Metrics.Total)
+	}
+}
