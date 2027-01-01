@@ -20,17 +20,18 @@ import (
 )
 
 type assetSpec struct {
-	Code     string              `json:"code"`
-	Strategy string              `json:"strategy"`
-	T1       bool                `json:"t1"`
-	LimitPct float64             `json:"limit_pct,omitempty"`
-	Category string              `json:"category"`
-	Tread    *quant.TREADParams  `json:"tread,omitempty"`
-	MACD     *quant.Params       `json:"macd,omitempty"`
-	Vol      *quant.VolFilter    `json:"vol,omitempty"`
-	MA       *quant.MAParams     `json:"ma,omitempty"`
-	DualMA   *quant.DualMAParams `json:"dualma,omitempty"`
-	Tech     *quant.TechParams   `json:"tech,omitempty"`
+	Code          string               `json:"code"`
+	Strategy      string               `json:"strategy"`
+	T1            bool                 `json:"t1"`
+	LimitPct      float64              `json:"limit_pct,omitempty"`
+	Category      string               `json:"category"`
+	Tread         *quant.TREADParams   `json:"tread,omitempty"`
+	MACD          *quant.Params        `json:"macd,omitempty"`
+	Vol           *quant.VolFilter     `json:"vol,omitempty"`
+	MA            *quant.MAParams      `json:"ma,omitempty"`
+	DualMA        *quant.DualMAParams  `json:"dualma,omitempty"`
+	Tech          *quant.TechParams    `json:"tech,omitempty"`
+	EnsembleSpecs []quant.StrategySpec `json:"ensemble_specs,omitempty"`
 }
 
 type portfolioSpec struct {
@@ -75,13 +76,14 @@ func current() frozen {
 		assets = append(assets, assetSpec{
 			Code: a.Code, Strategy: a.Strategy, T1: a.T1, LimitPct: a.LimitPct, Category: a.Category,
 			Tread: a.Tread, MACD: a.MACD, Vol: a.Vol, MA: a.MA, DualMA: a.DualMA, Tech: a.Tech,
+			EnsembleSpecs: a.EnsembleSpecs,
 		})
 	}
 	return frozen{
-		Version:     "v2027.01.01",
+		Version:     "v2027.01.02",
 		LockedAt:    "2027-01-01",
-		ReviewAfter: "2027-07-01",
-		Note:        "冻结当前每只标的策略与组合默认参数；2027-07-01 前不调参，修改任何策略/组合参数后必须重新运行 -out 并更新版本号，CI 会校验一致性。",
+		ReviewAfter: "2027-12-31",
+		Note:        "滚动年度 walk-forward + top3 参数集成（2026-12-31 选参，用于 2027）；2027-12-31 下一次重选。修改任何策略/组合参数后必须重新运行 -out 并更新版本号，CI 会校验一致性。",
 		Assets:      assets,
 		Portfolio: portfolioSpec{
 			MaxHoldings: cfg.MaxHoldings, RankN: cfg.RankN, WeightMode: cfg.WeightMode, RankMode: cfg.RankMode,

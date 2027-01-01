@@ -20,7 +20,7 @@
   go run ./cmd/strategyfreeze -out data/strategy_manifest.json
   # 修改 cmd/strategyfreeze/main.go 中的版本号与 locked_at/review_after，再提交
   ```
-  当前版本 `v2027.01.01`，复核日期 2027-07-01；此前不调参。
+  当前版本 `v2027.01.02`（滚动年度 walk-forward + top3 参数集成，2026-12-31 选参用于 2027），复核日期 2027-12-31；每年末用 `go run ./cmd/wfselect -period annual -apply` 重选并重新生成 `internal/quant/wf_selected.go` 与冻结清单。
 - **重置模拟盘账本**：
   ```sh
   go run ./cmd/paper -reset -ledger paper/ledger.json
@@ -34,7 +34,7 @@
   go run ./cmd/slippage -ledger paper/ledger.json -exec executions.csv -out data/slippage.json
   ```
 - **容量评估**：`go run ./cmd/capacity -ledger paper/ledger.json -out data/capacity.json`
-- **Walk-forward 报告**：`go run ./cmd/walkforward -out data/walkforward.json`
+- **滚动 walk-forward 选型**：`go run ./cmd/wfselect -period annual -apply`（旧的 `go run ./cmd/walkforward -out data/walkforward.json` 为固定窗口对照）
 - **溢价过滤对照**：`go run ./cmd/premiumtest`
 - **现金流/现金收益**：组合默认 `CashYield=1.5%`；模拟盘 `-cash-yield` 可调。
 

@@ -88,9 +88,9 @@ function render(data, extras){
     '<div class="pfcols"><div class="pfcol"><h4>当前持仓 '+(p.end||'')+'</h4>'+hold+pnlLine+'</div></div>';
   if(p.curve&&p.curve.dates&&p.curve.dates.length){s+='<div class="ct">分年度表现（每年起点=1，含成本）</div><div class="yeargrid" id="yeargrid"></div>'}
   if(extras.wf&&extras.wf.locked_oos){var w=extras.wf.locked_oos;
-    s+='<div class="ct">Walk-forward 样本外参考（2021-2023 选参锁定，2024-2026 只做样本外）</div>'+
+    s+='<div class="ct">滚动 Walk-forward（2021-2026 每年末重选 · top3 参数集成，样本外拼接）</div>'+
        '<div class="tiles">'+tile('样本外年化',pct(w.cagr),'muted')+tile('最大回撤',pct(w.mdd),'muted')+tile('夏普',num(w.sharpe,2),'muted')+tile('总收益',pct(w.total),'muted')+'</div>'+
-       '<div class="muted" style="font-size:11px">同一段 OOS 当前全样本策略年化 '+pct(extras.wf.current_oos&&extras.wf.current_oos.cagr)+'，差距即样本内拟合程度；真实预期应更接近左侧样本外数字。</div>';
+       '<div class="muted" style="font-size:11px">主组合指标即上述滚动 walk-forward 结果；全样本后见之明策略年化 '+pct(extras.wf.current_oos&&extras.wf.current_oos.cagr)+'（仅作对照，不应作为预期）。</div>';
     if(w.curve&&w.curve.dates&&w.curve.dates.length){s+='<canvas id="cv-wf" style="height:170px"></canvas>'}
   }
   s+='</section>';

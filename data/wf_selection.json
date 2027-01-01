@@ -1,0 +1,387 @@
+{
+  "159915": [
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 30,
+        "TrailPct": 0.08,
+        "MaN": 0
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 30,
+        "TrailPct": 0.08,
+        "MaN": 20
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 30,
+        "TrailPct": 0.08,
+        "MaN": 50
+      }
+    }
+  ],
+  "161226": [
+    {
+      "strategy": "macd0vol",
+      "macd": {
+        "Fast": 8,
+        "Slow": 20,
+        "Signal": 5
+      },
+      "vol": {
+        "N": 20,
+        "MaxVol": 0.5
+      }
+    },
+    {
+      "strategy": "macd0vol",
+      "macd": {
+        "Fast": 8,
+        "Slow": 21,
+        "Signal": 5
+      },
+      "vol": {
+        "N": 20,
+        "MaxVol": 0.5
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 12,
+        "TrailPct": 0.06,
+        "MaN": 50
+      }
+    }
+  ],
+  "501018": [
+    {
+      "strategy": "macd0",
+      "macd": {
+        "Fast": 6,
+        "Slow": 12,
+        "Signal": 4
+      }
+    },
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "supertrend",
+        "A": 20,
+        "B": 0,
+        "C": 3,
+        "D": 0
+      }
+    },
+    {
+      "strategy": "macd0vol",
+      "macd": {
+        "Fast": 6,
+        "Slow": 12,
+        "Signal": 4
+      },
+      "vol": {
+        "N": 30,
+        "MaxVol": 0.45
+      }
+    }
+  ],
+  "510300": [
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "vol",
+        "A": 20,
+        "B": 20,
+        "C": 1.2,
+        "D": 0
+      }
+    },
+    {
+      "strategy": "ma",
+      "ma": {
+        "N": 180,
+        "Hyst": 0.05
+      }
+    },
+    {
+      "strategy": "ma",
+      "ma": {
+        "N": 200,
+        "Hyst": 0.05
+      }
+    }
+  ],
+  "512690": [
+    {
+      "strategy": "macd0vol",
+      "macd": {
+        "Fast": 5,
+        "Slow": 20,
+        "Signal": 5
+      },
+      "vol": {
+        "N": 20,
+        "MaxVol": 0.32
+      }
+    },
+    {
+      "strategy": "macd0vol",
+      "macd": {
+        "Fast": 6,
+        "Slow": 20,
+        "Signal": 5
+      },
+      "vol": {
+        "N": 20,
+        "MaxVol": 0.32
+      }
+    },
+    {
+      "strategy": "macd0vol",
+      "macd": {
+        "Fast": 8,
+        "Slow": 21,
+        "Signal": 5
+      },
+      "vol": {
+        "N": 20,
+        "MaxVol": 0.32
+      }
+    }
+  ],
+  "512890": [
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "rsi",
+        "A": 21,
+        "B": 0,
+        "C": 35,
+        "D": 65
+      }
+    },
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "rsi",
+        "A": 21,
+        "B": 0,
+        "C": 40,
+        "D": 60
+      }
+    },
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "rsi",
+        "A": 9,
+        "B": 0,
+        "C": 30,
+        "D": 70
+      }
+    }
+  ],
+  "513030": [
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "rsi",
+        "A": 14,
+        "B": 0,
+        "C": 20,
+        "D": 80
+      }
+    },
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "rsi",
+        "A": 21,
+        "B": 0,
+        "C": 20,
+        "D": 80
+      }
+    },
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "kdj",
+        "A": 30,
+        "B": 3,
+        "C": 3,
+        "D": 0
+      }
+    }
+  ],
+  "513100": [
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 15,
+        "TrailPct": 0.04,
+        "MaN": 50
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 15,
+        "TrailPct": 0.03,
+        "MaN": 50
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 12,
+        "TrailPct": 0.04,
+        "MaN": 50
+      }
+    }
+  ],
+  "513500": [
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 12,
+        "TrailPct": 0.04,
+        "MaN": 0
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 12,
+        "TrailPct": 0.04,
+        "MaN": 20
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 20,
+        "TrailPct": 0.04,
+        "MaN": 0
+      }
+    }
+  ],
+  "513520": [
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 20,
+        "TrailPct": 0.05,
+        "MaN": 50
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 20,
+        "TrailPct": 0.05,
+        "MaN": 0
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 20,
+        "TrailPct": 0.05,
+        "MaN": 20
+      }
+    }
+  ],
+  "515220": [
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "cci",
+        "A": 20,
+        "B": 0,
+        "C": -150,
+        "D": 150
+      }
+    },
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "rsi",
+        "A": 6,
+        "B": 0,
+        "C": 25,
+        "D": 75
+      }
+    },
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "rsi",
+        "A": 9,
+        "B": 0,
+        "C": 30,
+        "D": 70
+      }
+    }
+  ],
+  "515880": [
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "supertrend",
+        "A": 20,
+        "B": 0,
+        "C": 3.5,
+        "D": 0
+      }
+    },
+    {
+      "strategy": "dualma",
+      "dualma": {
+        "Fast": 8,
+        "Slow": 40
+      }
+    },
+    {
+      "strategy": "tech",
+      "tech": {
+        "Rule": "rsi",
+        "A": 14,
+        "B": 0,
+        "C": 20,
+        "D": 80
+      }
+    }
+  ],
+  "518880": [
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 30,
+        "TrailPct": 0.05,
+        "MaN": 100
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 15,
+        "TrailPct": 0.05,
+        "MaN": 50
+      }
+    },
+    {
+      "strategy": "tread",
+      "tread": {
+        "EntryN": 25,
+        "TrailPct": 0.05,
+        "MaN": 100
+      }
+    }
+  ]
+}

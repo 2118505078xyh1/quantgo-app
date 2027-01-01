@@ -60,6 +60,14 @@ func BuildPortfolioWith(raw RawData, cfg PortfolioConfig) (*PortfolioResult, err
 		if err != nil {
 			return nil, err
 		}
+		// 滚动 walk-forward 预计算信号按日期覆盖（未覆盖日期保留当前策略信号）。
+		if ov := raw.Signals[a.Code]; len(ov) > 0 {
+			for i, b := range bars {
+				if v, ok := ov[b.Date]; ok {
+					sig[i] = v
+				}
+			}
+		}
 		opt := a.Options()
 		prem := raw.Premium[a.Code]
 		if len(prem) != len(bars) {

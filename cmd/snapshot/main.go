@@ -24,6 +24,7 @@ func main() {
 	out := flag.String("out", "snapshot.json", "输出 snapshot.json 路径")
 	healthOut := flag.String("health-out", "", "写出数据源校验/新鲜度状态 JSON（可选）")
 	navCache := flag.String("nav-cache", "data/nav", "基金净值增量缓存目录（空字符串关闭）")
+	wfSignals := flag.String("wf-signals", "data/wf_signals.json", "滚动 walk-forward 预计算信号 JSON（空字符串关闭）")
 	flag.Parse()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -36,6 +37,14 @@ func main() {
 	}
 	// 溢价过滤需要历史净值序列（QDII/LOF），在服务端抓取后填入 raw.Premium。
 	premiumOK := quant.FetchPremiumsCached(ctx, &http.Client{Timeout: 25 * time.Second}, &raw, *navCache)
+	if *wfSignals != "" {
+		if b, rerr := os.ReadFile(*wfSignals); rerr == nil {
+			var sig map[string]map[string]float64
+			if json.Unmarshal(b, &sig) == nil {
+				raw.Signals = sig
+			}
+		}
+	}
 	snap := quant.BuildSnapshot(raw)
 	quant.EnrichMarketData(ctx, &snap, raw)
 	badChecks := 0

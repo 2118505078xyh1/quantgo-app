@@ -31,12 +31,12 @@
 ## 治理、风控与归档（2027-01 新增）
 
 - **参数冻结**：`data/strategy_manifest.json` 冻结每只标的策略与组合默认参数（版本 `v2027.01.01`）；修改策略必须运行 `go run ./cmd/strategyfreeze -out data/strategy_manifest.json` 并更新版本号，否则 CI 的 `-check` 门禁会拦截部署。
-- **Walk-forward 报告**：`go run ./cmd/walkforward -out data/walkforward.json` 用 2021-2023 选参、锁定后只跑 2024-2026 样本外，并对比当前全样本策略；报告包含 `locked_oos` / `current_oos` / `current_all` / 每只入选策略。
+- **滚动 Walk-forward 选型**：`go run ./cmd/wfselect -period annual -apply` 每年末用截至当时数据重选每只标的 top3 参数集成，生成 `data/wf_signals.json`（历史拼接信号）、`data/wf_selection.json`（下一期参数）、`data/walkforward.json`（公开页样本外卡）；`internal/quant/wf_selected.go` 由 `wf_selection.json` 生成，冻结用于 2027。旧的 `cmd/walkforward` 仍可用于固定窗口对照。
 - **2027 前向跟踪**：`snapshot.paper` 从 2027-01-01 起自动记录纸面表现；`data/daily_snapshots.jsonl` 每日归档组合年化/回撤/持仓与纸面指标（`paper_status/paper_cagr/paper_mdd`），作为真实前向记录。
 - **每日归档与提醒**：`cmd/archive` 每个新交易日向 `data/daily_snapshots.jsonl` 追加一行（同一交易日幂等），记录持仓变化、回撤超 10%/15%、数据陈旧、双源校验异常、对账异常；`data/alerts.jsonl` 留存历史，新提醒由 Actions 自动创建 GitHub Issue。
 - **对账**：`go run ./cmd/reconcile -ledger paper/ledger.json -snapshot web-dist/snapshot.json -out data/reconciliation.json` 校验账本日期/目标权重/整手/最低佣金等；传入 `-broker broker_positions.json`（`{"512690": 41600}`）可对券商实际持仓逐只比对。
 - **CI 门禁**：push 部署前和 PR 都会跑 `go vet`、`go test ./...`、前端 JS 语法检查、策略冻结校验；任一失败不部署。
-- **实盘执行默认规则**：单腿上限 25%、类别上限（股票 67% / 跨境 67% / 商品 50%）、QDII/LOF 已知溢价 >5% 跳过买入（skip）、1% 再平衡容忍带；2021-2026：年化 43.46%、最大回撤 -7.75%、夏普 2.37、OOS 62.99%、3 倍成本 38.53%（含 1.5% 现金收益）。
+- **实盘执行默认规则**：单腿上限 25%、类别上限（股票 67% / 跨境 67% / 商品 50%）、QDII/LOF 已知溢价 >5% 跳过买入（skip）、1% 再平衡容忍带；已改为**滚动年度 walk-forward + top3 参数集成**选型：2021-2026 真实样本外拼接年化 16.26%、最大回撤 -9.87%、夏普 1.13、OOS 23.27%、3 倍成本 11.51%；2026-12-31 重选的 2027 参数集见 `internal/quant/wf_selected.go`，`data/wf_signals.json` 保存历史拼接信号。
 
 ## 模拟盘与实盘前检查
 
@@ -131,7 +131,7 @@ GPL-3.0，与 [quantgo](https://github.com/2118505078xyh1/quantgo) 一致。
 
 ## 2027-01 增强项（17 项清单落地）
 
-- **参数集成研究能力**：`Asset.Ensemble=true` 可启用参数邻域等权集成；实测全量启用年化降到 30.76%，因此默认关闭，仅保留能力。
+- **参数集成**：`Asset.EnsembleSpecs` 支持任意 topK 策略等权平均（信号 0..1 小数）；2027 起每只标的采用滚动年度 walk-forward 选出的 top3 集成。
 - **Walk-forward 淘汰规则**：IS 选参时排除回撤超过 25% 或夏普为负的候选；`data/walkforward.json` 同步输出曲线，公开页展示样本外参考卡。
 - **心跳/Webhook**：`HEARTBEAT_URL`、`NOTIFY_WEBHOOK` Secrets 可选配置；未配置时回退 GitHub Issue。
 - **历史缓存**：`data/nav/<code>.json` 增量缓存 QDII/LOF 净值，后续快照只抓最近 7 天；`health.json` 记录 `premium_ok/premium_expected`，缺失会告警。

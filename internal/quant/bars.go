@@ -19,6 +19,17 @@ type Action struct {
 // ResearchStart 统一回测起点：指标仍用更早的数据预热，净值只从这一天之后计算。
 const ResearchStart = "2021-01-01"
 
+// StrategySpec 一条具体策略参数（用于参数集成/滚动选型）。
+type StrategySpec struct {
+	Strategy string        `json:"strategy"`
+	Tread    *TREADParams  `json:"tread,omitempty"`
+	MACD     *Params       `json:"macd,omitempty"`
+	Vol      *VolFilter    `json:"vol,omitempty"`
+	MA       *MAParams     `json:"ma,omitempty"`
+	DualMA   *DualMAParams `json:"dualma,omitempty"`
+	Tech     *TechParams   `json:"tech,omitempty"`
+}
+
 // Asset 一只研究标的。
 type Asset struct {
 	Code  string
@@ -31,10 +42,12 @@ type Asset struct {
 	// Category 资产类别：股票 / 跨境 / 商品（用于组合层类别上限）。
 	Category string
 	// Ensemble 是否启用参数邻域等权集成（默认关闭：实测会明显降低收益，仅保留研究能力）。
-	Ensemble     bool
-	Strategy     string // "tread" / "macd0vol" / "macd0" / "ma" / "dualma" / "tech" / "hold"
-	Actions      []Action
-	MinuteScales []int
+	Ensemble bool
+	// EnsembleSpecs 参数集成策略列表（滚动 walk-forward 选出的 topK）；非空时信号为它们等权平均。
+	EnsembleSpecs []StrategySpec
+	Strategy      string // "tread" / "macd0vol" / "macd0" / "ma" / "dualma" / "tech" / "hold"
+	Actions       []Action
+	MinuteScales  []int
 	// 策略参数（nil = 用该策略默认值）；每只标的按网格搜索选定最强参数。
 	Tread  *TREADParams
 	MACD   *Params
@@ -258,6 +271,9 @@ type RawData struct {
 	// Premium 各标的每日开盘前已知的溢价率序列（价格/IOPV 或价格/最新净值 - 1），
 	// 与 Daily 对齐；仅用于溢价过滤研究与模拟盘，缺失时不做过滤。
 	Premium map[string][]float64 `json:"premium,omitempty"`
+	// Signals 滚动 walk-forward 预计算信号（日期 -> 0..1）；存在时覆盖策略实时算出的历史信号，
+	// 未覆盖的日期（如最新选参日/未来新增行情）回退到当前 Assets 策略信号。
+	Signals map[string]map[string]float64 `json:"signals,omitempty"`
 }
 
 type rawRow struct {

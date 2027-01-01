@@ -114,6 +114,36 @@ func BuildSnapshot(raw RawData) Snapshot {
 }
 
 func strategyOf(a Asset, bars []Bar, closes []float64) (params, name, short string, w []float64, err error) {
+	if len(a.EnsembleSpecs) > 0 {
+		sum := make([]float64, len(bars))
+		cnt := 0
+		firstParams, firstName, firstShort := "", "", ""
+		for _, sp := range a.EnsembleSpecs {
+			v := a
+			v.Strategy = sp.Strategy
+			v.Tread, v.MACD, v.Vol, v.MA, v.DualMA, v.Tech = sp.Tread, sp.MACD, sp.Vol, sp.MA, sp.DualMA, sp.Tech
+			v.EnsembleSpecs = nil
+			v.Ensemble = false
+			pp, nn, ss, vw, verr := strategyOfSingle(v, bars, closes)
+			if verr != nil || len(vw) != len(sum) {
+				continue
+			}
+			if cnt == 0 {
+				firstParams, firstName, firstShort = pp, nn, ss
+			}
+			for i := range sum {
+				sum[i] += vw[i]
+			}
+			cnt++
+		}
+		if cnt > 0 {
+			for i := range sum {
+				sum[i] /= float64(cnt)
+			}
+			return fmt.Sprintf("%d参数集成(top%d)", cnt, cnt), firstName, firstShort, sum, nil
+		}
+		_ = firstParams
+	}
 	params, name, short, w, err = strategyOfSingle(a, bars, closes)
 	if err != nil || !a.Ensemble || a.Strategy == "hold" || a.Strategy == "macd0" || a.Strategy == "" {
 		return
