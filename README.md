@@ -27,6 +27,17 @@
 - **前端脱敏说明**：公开页面与公开 `snapshot.json` 已移除策略名、参数、信号、单只明细和历史权重；但**仓库源码仍是公开的**，且本项目的策略逻辑仍可从源码阅读，因此这只是“降低暴露”，不是真正保密。真正保密需要把仓库改为私有并把站点放到 Cloudflare Access 之类的登录后面。
 - 本地/私有使用可查看保留的 `docs/index.html` 详细页（该页不参与公网部署）。
 
+
+## 治理、风控与归档（2027-01 新增）
+
+- **参数冻结**：`data/strategy_manifest.json` 冻结每只标的策略与组合默认参数（版本 `v2027.01.01`）；修改策略必须运行 `go run ./cmd/strategyfreeze -out data/strategy_manifest.json` 并更新版本号，否则 CI 的 `-check` 门禁会拦截部署。
+- **Walk-forward 报告**：`go run ./cmd/walkforward -out data/walkforward.json` 用 2021-2023 选参、锁定后只跑 2024-2026 样本外，并对比当前全样本策略；报告包含 `locked_oos` / `current_oos` / `current_all` / 每只入选策略。
+- **2027 前向跟踪**：`snapshot.paper` 从 2027-01-01 起自动记录纸面表现；`data/daily_snapshots.jsonl` 每日归档组合年化/回撤/持仓与纸面指标（`paper_status/paper_cagr/paper_mdd`），作为真实前向记录。
+- **每日归档与提醒**：`cmd/archive` 每个新交易日向 `data/daily_snapshots.jsonl` 追加一行（同一交易日幂等），记录持仓变化、回撤超 10%/15%、数据陈旧、双源校验异常、对账异常；`data/alerts.jsonl` 留存历史，新提醒由 Actions 自动创建 GitHub Issue。
+- **对账**：`go run ./cmd/reconcile -ledger paper/ledger.json -snapshot web-dist/snapshot.json -out data/reconciliation.json` 校验账本日期/目标权重/整手/最低佣金等；传入 `-broker broker_positions.json`（`{"512690": 41600}`）可对券商实际持仓逐只比对。
+- **CI 门禁**：push 部署前和 PR 都会跑 `go vet`、`go test ./...`、前端 JS 语法检查、策略冻结校验；任一失败不部署。
+- **实盘执行默认规则**：单腿上限 25%、类别上限（股票 67% / 跨境 67% / 商品 50%）、QDII/LOF 已知溢价 >5% 跳过买入（skip）、1% 再平衡容忍带；2021-2026：年化 43.30%、最大回撤 -7.79%、夏普 2.36、OOS 62.73%、3 倍成本 38.39%。
+
 ## 模拟盘与实盘前检查
 
 - **纸面模拟盘工具**：`go run ./cmd/paper -cash 100000 -ledger paper/ledger.json`（初始化加 `-reset`）。每个交易日收盘后运行一次：按上一交易日收盘确定的目标权重，在当日开盘模拟成交（整手 100 股、佣金 0.025% 最低 5 元、滑点 0.025%、±10% 涨跌停、前一日成交量 10% 限），收盘盯市并记录净值/回撤，输出下一交易日目标权重与当前持仓。不连接券商、不自动下单。

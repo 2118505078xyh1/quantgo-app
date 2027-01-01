@@ -13,6 +13,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  issues: write
 
 concurrency:
   group: pages
@@ -28,27 +29,54 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - name: Test gate
+        run: |
+          go vet ./...
+          go test ./... -count=1
+          node scripts/check_js.js
+          go run ./cmd/strategyfreeze -check data/strategy_manifest.json
       - name: Fetch quotes and build snapshot
         run: |
           mkdir -p web-dist
-          go run ./cmd/snapshot -out web-dist/snapshot.json
+          go run ./cmd/snapshot -out web-dist/snapshot.json -health-out web-dist/health.json
       - name: Update persistent paper ledger
-        # 行情抖动/推送冲突不应阻断网页部署；账本更新失败时本次仍部署上一版账本。
+        # 行情抖动不应阻断网页部署；账本更新失败时本次仍部署上一版账本。
         continue-on-error: true
         run: |
           go run ./cmd/paper -cash 100000 -ledger paper/ledger.json > /dev/null
+      - name: Reconcile ledger vs snapshot
+        continue-on-error: true
+        run: |
+          go run ./cmd/reconcile -ledger paper/ledger.json -snapshot web-dist/snapshot.json -out data/reconciliation.json
+      - name: Archive snapshot and alerts
+        # 归档与提醒失败不应阻断网页部署；同一交易日幂等跳过。
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          go run ./cmd/archive -snapshot web-dist/snapshot.json -archive data/daily_snapshots.jsonl -alerts data/alerts.jsonl -pending data/alerts_pending.txt -health web-dist/health.json -reconcile data/reconciliation.json
+          if [ -s data/alerts_pending.txt ]; then
+            first=$(head -n 1 data/alerts_pending.txt | sed 's/^- //' | cut -c1-60)
+            title="[QuantGo 提醒] $(date -u +%F) $first"
+            gh issue create --title "$title" --body-file data/alerts_pending.txt || echo "创建提醒 issue 失败"
+            rm -f data/alerts_pending.txt
+          fi
+      - name: Commit ledger and daily data
+        continue-on-error: true
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet -- paper/ledger.json; then
-            git add paper/ledger.json
-            git commit -m "chore(paper): update persistent ledger [skip ci]"
+          rm -f data/alerts_pending.txt
+          if [ -n "$(git status --porcelain -- paper/ledger.json data)" ]; then
+            git add -A paper/ledger.json data
+            git commit -m "chore(data): update ledger, archive and reconciliation [skip ci]"
             if ! git pull --rebase --autostash origin main; then
               git rebase --abort || true
-              echo "账本提交 rebase 失败，保留本地账本用于本次部署"
+              echo "数据提交 rebase 失败，保留本地数据用于本次部署"
             fi
-            git push origin HEAD:main || echo "账本推送失败，保留本地账本用于本次部署"
+            git push origin HEAD:main || echo "数据推送失败，保留本地数据用于本次部署"
           else
-            echo "账本无新交易日，跳过提交"
+            echo "账本与数据无变化，跳过提交"
           fi
       - name: Assemble static site
         run: |

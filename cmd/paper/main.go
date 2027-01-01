@@ -467,7 +467,7 @@ func main() {
 	cash := flag.Float64("cash", 100000, "初始模拟资金（仅在新建或 -reset 时生效）")
 	ledgerPath := flag.String("ledger", "paper/ledger.json", "模拟盘账本 JSON 路径")
 	reset := flag.Bool("reset", false, "清空账本、用最新收盘重新初始化")
-	maxPremium := flag.Float64("max-premium", 0, "QDII/LOF 买入溢价率上限（0.03=3%，默认 0 关闭；回测未含该过滤，打开会偏离回测）")
+	maxPremium := flag.Float64("max-premium", quant.DefaultPortfolioConfig().MaxPremium, "QDII/LOF 买入溢价率上限（默认 0.05=5%；0 关闭；回测已包含 skip 5% 过滤）")
 	flag.Parse()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)

@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Vet, test, JS check
+        run: |
+          go vet ./...
+          go test ./... -count=1
+          node scripts/check_js.js
+          go run ./cmd/strategyfreeze -check data/strategy_manifest.json

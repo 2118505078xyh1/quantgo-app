@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 func main() {
 	out := flag.String("out", "snapshot.json", "输出 snapshot.json 路径")
+	healthOut := flag.String("health-out", "", "写出数据源校验/新鲜度状态 JSON（可选）")
 	flag.Parse()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -31,6 +33,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "抓取行情失败：", err)
 		os.Exit(1)
 	}
+	// 溢价过滤需要历史净值序列（QDII/LOF），在服务端抓取后填入 raw.Premium。
+	quant.FetchPremiums(ctx, &http.Client{Timeout: 25 * time.Second}, &raw)
 	snap := quant.BuildSnapshot(raw)
 	quant.EnrichMarketData(ctx, &snap, raw)
 	badChecks := 0
@@ -42,6 +46,16 @@ func main() {
 	}
 	if len(snap.SourceChecks) > 0 {
 		fmt.Printf("双源校验：%d/%d 通过（新浪日线 vs 腾讯前复权日线）\n", len(snap.SourceChecks)-badChecks, len(snap.SourceChecks))
+	}
+	if *healthOut != "" {
+		health := map[string]any{
+			"assets": len(snap.Assets), "source_checks_total": len(snap.SourceChecks), "source_checks_bad": badChecks,
+			"latest_date": snap.Portfolio.End, "generated_at": time.Now().Format("2006-01-02 15:04:05"),
+		}
+		if hb, herr := json.MarshalIndent(health, "", "  "); herr == nil {
+			_ = os.MkdirAll(filepath.Dir(*healthOut), 0o755)
+			_ = os.WriteFile(*healthOut, hb, 0o644)
+		}
 	}
 	for _, q := range snap.Quotes {
 		if q.HasIOPV && q.Premium > 0.03 {

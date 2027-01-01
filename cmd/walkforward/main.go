@@ -11,8 +11,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"math"
+	"net/http"
 	"os"
 	"sort"
 	"time"
@@ -51,16 +54,24 @@ type cand struct {
 }
 
 func main() {
-	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+	outPath := flag.String("out", "", "输出 walk-forward 报告 JSON 路径（可选）")
+	flag.Parse()
+	ctx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
 	defer cancel()
 	raw, err := quant.FetchRaw(ctx)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "抓取行情失败：", err)
 		os.Exit(1)
 	}
+	quant.FetchPremiums(ctx, &http.Client{Timeout: 25 * time.Second}, &raw)
 	origAssets := append([]quant.Asset(nil), quant.Assets...)
 
 	chosen := make([]quant.Asset, len(origAssets))
+	type picked struct {
+		Code, Name, Strategy, Label string
+		ISTotal, HoldTotal          float64
+	}
+	var picks []picked
 	for ai, a := range origAssets {
 		c, holdTotal, isInfo := selectIS(raw, a)
 		na := a
@@ -95,6 +106,7 @@ func main() {
 			na.Strategy = "hold"
 		}
 		chosen[ai] = na
+		picks = append(picks, picked{a.Code, a.Name, na.Strategy, c.label, c.total, holdTotal})
 		fmt.Printf("%-7s %-14s 选中 %-12s %-24s IS %+8.2f%% vs 持有 %+8.2f%% (IS回撤 %.1f%%, 夏普 %.2f)\n",
 			a.Code, a.Name, na.Strategy, c.label, c.total*100, holdTotal*100, c.mdd*100, c.sharpe)
 		_ = isInfo
@@ -120,14 +132,37 @@ func main() {
 	}
 	printResult("对照：全样本挑策略（看过 2024-2026），跑 2024-2026", oosCurrent)
 
-	// 3) 参考：当前全样本策略 2020-2026 全段
+	// 3) 参考：当前全样本策略 2021-2026 全段
 	cfgAll := quant.DefaultPortfolioConfig()
 	allCurrent, err := quant.BuildPortfolioWith(raw, cfgAll)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "全段组合失败：", err)
 		os.Exit(1)
 	}
-	printResult("参考：全样本挑策略，2020-2026 全段", allCurrent)
+	printResult("参考：全样本挑策略，2021-2026 全段", allCurrent)
+	if *outPath != "" {
+		report := map[string]any{
+			"generated_at": time.Now().Format("2006-01-02 15:04:05"),
+			"note":         "IS 选参窗口 2021-01-01~2023-12-31，锁定后仅跑 2024-01-01~2026-12-31 样本外；对照为当前全样本策略。",
+			"locked_oos":   metricsMap(oosLocked),
+			"current_oos":  metricsMap(oosCurrent),
+			"current_all":  metricsMap(allCurrent),
+			"picks":        picks,
+		}
+		if b, jerr := json.MarshalIndent(report, "", "  "); jerr == nil {
+			_ = os.WriteFile(*outPath, append(b, byte(10)), 0o644)
+			fmt.Println("报告已写入", *outPath)
+		}
+	}
+}
+
+func metricsMap(r *quant.PortfolioResult) map[string]any {
+	m := r.Metrics
+	return map[string]any{
+		"start": r.Start, "end": r.End, "days": r.Days,
+		"cagr": m.CAGR, "total": m.Total, "mdd": m.MDD, "sharpe": m.Sharpe, "bench_cagr": m.BenchCAGR,
+		"month_wins": r.MonthWins, "month_total": r.MonthTotal, "trades": r.Trades, "turnover": r.Turnover,
+	}
 }
 
 func printResult(title string, res *quant.PortfolioResult) {

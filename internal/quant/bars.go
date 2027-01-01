@@ -27,7 +27,9 @@ type Asset struct {
 	Index string
 	T1    bool
 	// LimitPct 涨跌停幅度（0 = 默认 10%；创业板/科创板 ETF 为 20%）。
-	LimitPct     float64
+	LimitPct float64
+	// Category 资产类别：股票 / 跨境 / 商品（用于组合层类别上限）。
+	Category     string
 	Strategy     string // "tread" / "macd0vol" / "macd0" / "ma" / "dualma" / "tech" / "hold"
 	Actions      []Action
 	MinuteScales []int
@@ -110,7 +112,8 @@ func (a Asset) effectiveTech() TechParams {
 var Assets = []Asset{
 	{
 		Code: "512690", Name: "酒ETF鹏华", Kind: "股票型ETF · T+1", Index: "中证酒指数",
-		T1: true, Strategy: "macd0vol",
+		Category: "股票",
+		T1:       true, Strategy: "macd0vol",
 		MACD: &Params{Fast: 6, Slow: 20, Signal: 5},
 		Vol:  &VolFilter{N: 20, MaxVol: 0.35},
 		Actions: []Action{
@@ -121,7 +124,8 @@ var Assets = []Asset{
 	},
 	{
 		Code: "510300", Name: "沪深300ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "沪深300",
-		T1: true, Strategy: "tech",
+		Category: "股票",
+		T1:       true, Strategy: "tech",
 		Tech: &TechParams{Rule: "dmi", A: 20, C: 20},
 		Actions: []Action{
 			{Before: "2019-01-16", Factor: 0.981493},
@@ -136,19 +140,22 @@ var Assets = []Asset{
 	},
 	{
 		Code: "512890", Name: "红利低波ETF华泰柏瑞", Kind: "股票型ETF · T+1", Index: "中证红利低波动",
-		T1: true, Strategy: "tech",
+		Category: "股票",
+		T1:       true, Strategy: "tech",
 		Tech:    &TechParams{Rule: "rsi", A: 21, C: 35, D: 65},
 		Actions: []Action{{Before: "2021-10-25", Factor: 0.5}},
 	},
 	{
 		// 创业板/科创板 ETF 涨跌停为 ±20%。
 		Code: "159915", Name: "创业板ETF易方达", Kind: "股票型ETF · T+1", Index: "创业板指",
-		T1: true, LimitPct: 0.20, Strategy: "dualma",
+		Category: "股票",
+		T1:       true, LimitPct: 0.20, Strategy: "dualma",
 		DualMA: &DualMAParams{Fast: 8, Slow: 30},
 	},
 	{
 		Code: "515880", Name: "通信ETF国泰", Kind: "股票型ETF · T+1", Index: "中证全指通信设备",
-		T1: true, Strategy: "tech",
+		Category: "股票",
+		T1:       true, Strategy: "tech",
 		Tech: &TechParams{Rule: "supertrend", A: 20, C: 3.5},
 		// 2026-02-03 份额 1→3、2026-07-06 份额 3→6（静态兜底；正常走动态 hfq）。
 		Actions: []Action{
@@ -159,7 +166,8 @@ var Assets = []Asset{
 	{
 		// 新浪日线从 2020-03-02 开始，满足 2021-01-01 起算（此前预热 2020-03~12）。
 		Code: "515220", Name: "煤炭ETF国泰", Kind: "股票型ETF · T+1", Index: "中证煤炭",
-		T1: true, Strategy: "tech",
+		Category: "股票",
+		T1:       true, Strategy: "tech",
 		Tech: &TechParams{Rule: "cci", A: 20, C: -150, D: 150},
 		// 历年分红与 2024-04-12 份额 1→2（静态兜底；正常走动态 hfq）。
 		Actions: []Action{
@@ -174,39 +182,46 @@ var Assets = []Asset{
 	},
 	{
 		Code: "513100", Name: "纳指ETF国泰", Kind: "跨境ETF · T+0", Index: "纳斯达克100",
-		T1: false, Strategy: "tread",
+		Category: "跨境",
+		T1:       false, Strategy: "tread",
 		Tread:   &TREADParams{EntryN: 15, TrailPct: 0.04, MaN: 50},
 		Actions: []Action{{Before: "2022-01-14", Factor: 0.2}},
 	},
 	{
 		Code: "513500", Name: "标普500ETF博时", Kind: "跨境ETF · T+0", Index: "标普500",
-		T1: false, Strategy: "tread",
+		Category: "跨境",
+		T1:       false, Strategy: "tread",
 		Tread:   &TREADParams{EntryN: 12, TrailPct: 0.04, MaN: 0},
 		Actions: []Action{{Before: "2022-03-30", Factor: 0.5}},
 	},
 	{
 		Code: "513030", Name: "德国ETF华安", Kind: "跨境ETF · T+0", Index: "德国DAX",
-		T1: false, Strategy: "tech",
+		Category: "跨境",
+		T1:       false, Strategy: "tech",
 		Tech: &TechParams{Rule: "wr", A: 30, C: -85, D: -15},
 	},
 	{
 		Code: "513520", Name: "日经ETF华夏", Kind: "跨境ETF · T+0", Index: "日经225",
-		T1: false, Strategy: "tread",
+		Category: "跨境",
+		T1:       false, Strategy: "tread",
 		Tread: &TREADParams{EntryN: 6, TrailPct: 0.08, MaN: 200},
 	},
 	{
 		Code: "518880", Name: "黄金ETF华安", Kind: "商品ETF · T+0", Index: "上海金",
-		T1: false, Strategy: "tread",
+		Category: "商品",
+		T1:       false, Strategy: "tread",
 		Tread: &TREADParams{EntryN: 8, TrailPct: 0.05, MaN: 50},
 	},
 	{
 		Code: "161226", Name: "国投白银LOF", Kind: "商品LOF · T+1", Index: "白银期货",
-		T1: true, Strategy: "tread",
+		Category: "商品",
+		T1:       true, Strategy: "tread",
 		Tread: &TREADParams{EntryN: 5, TrailPct: 0.06, MaN: 50},
 	},
 	{
 		Code: "501018", Name: "南方原油LOF", Kind: "商品LOF · T+1", Index: "国际原油",
-		T1: true, Strategy: "dualma",
+		Category: "商品",
+		T1:       true, Strategy: "dualma",
 		DualMA: &DualMAParams{Fast: 15, Slow: 18},
 	},
 }

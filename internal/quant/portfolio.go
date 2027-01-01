@@ -114,6 +114,8 @@ type PortfolioLeg struct {
 	Opt Options
 	// Premium 与 Bars 等长的溢价率序列（第 i 根为第 i 日开盘前已知的溢价率；nil=无数据）。
 	Premium []float64
+	// Category 资产类别（股票 / 跨境 / 商品），用于类别上限。
+	Category string
 }
 
 // PortfolioConfig 组合参数。
@@ -161,6 +163,8 @@ type PortfolioConfig struct {
 	MaxPremium float64
 	// PremiumMode 溢价过滤方式："skip"（仅跳过买入，已有持仓保留）、"exclude"（高溢价直接从选择池剔除）。
 	PremiumMode string
+	// CategoryLimits 各类别权重上限（如 {"跨境":0.5,"商品":0.34}）；超过时该类持仓按比例缩减，剩余留现金。
+	CategoryLimits map[string]float64
 }
 
 // PortfolioLegResult 单腿在组合里的状态与绩效。
@@ -319,12 +323,12 @@ func regimeAt(series []float64, i int, cfg RegimeConfig, vols []float64) Regime 
 
 // pfLegData 内部：一条腿对齐到公共日期轴后的数据。
 type pfLegData struct {
-	code, name string
-	bars       []Bar
-	cl         []float64
-	sig        []float64
-	prem       []float64
-	opt        Options
+	code, name, category string
+	bars                 []Bar
+	cl                   []float64
+	sig                  []float64
+	prem                 []float64
+	opt                  Options
 }
 
 func premAt(p *pfLegData, i int) float64 {
@@ -364,7 +368,7 @@ func pfPrepare(cfg PortfolioConfig) ([]*pfLegData, []string, error) {
 			prem = l.Premium[si:]
 		}
 		p := &pfLegData{
-			code: l.Code, name: l.Name,
+			code: l.Code, name: l.Name, category: l.Category,
 			bars: l.Bars[si:], cl: l.Closes[si:], sig: l.Signal[si:], prem: prem,
 			opt: l.Opt,
 		}
@@ -699,6 +703,27 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 				for _, li := range sel {
 					if wSel[li] < capW-1e-12 {
 						wSel[li] += over * wSel[li] / sumFree
+					}
+				}
+			}
+		}
+		if len(cfg.CategoryLimits) > 0 {
+			for cat, lim := range cfg.CategoryLimits {
+				if lim <= 0 {
+					continue
+				}
+				sum := 0.0
+				for li, p := range legs {
+					if active[li] && p.category == cat {
+						sum += wSel[li]
+					}
+				}
+				if sum > lim+1e-12 {
+					f := lim / sum
+					for li, p := range legs {
+						if active[li] && p.category == cat {
+							wSel[li] *= f
+						}
 					}
 				}
 			}

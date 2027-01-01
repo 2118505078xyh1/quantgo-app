@@ -1,0 +1,152 @@
+{
+  "current_all": {
+    "bench_cagr": 0.09696327768903457,
+    "cagr": 0.433012336738003,
+    "days": 1445,
+    "end": "2026-12-31",
+    "mdd": -0.07794112166145273,
+    "month_total": 72,
+    "month_wins": 58,
+    "sharpe": 2.3610720107153527,
+    "start": "2021-01-04",
+    "total": 7.4079903420139015,
+    "trades": 1780,
+    "turnover": 30.343725011642682
+  },
+  "current_oos": {
+    "bench_cagr": 0.1362204934983342,
+    "cagr": 0.6309751358332287,
+    "days": 723,
+    "end": "2026-12-31",
+    "mdd": -0.0728168564205316,
+    "month_total": 36,
+    "month_wins": 28,
+    "sharpe": 2.897976508490801,
+    "start": "2024-01-02",
+    "total": 3.25241031210781,
+    "trades": 895,
+    "turnover": 29.581599050239618
+  },
+  "generated_at": "2027-01-01 22:25:29",
+  "locked_oos": {
+    "bench_cagr": 0.1362204934983342,
+    "cagr": 0.1985302245276035,
+    "days": 723,
+    "end": "2026-12-31",
+    "mdd": -0.18492456412522562,
+    "month_total": 36,
+    "month_wins": 19,
+    "sharpe": 1.1279643773789954,
+    "start": "2024-01-02",
+    "total": 0.708927554536867,
+    "trades": 980,
+    "turnover": 29.010870986054353
+  },
+  "note": "IS 选参窗口 2021-01-01~2023-12-31，锁定后仅跑 2024-01-01~2026-12-31 样本外；对照为当前全样本策略。",
+  "picks": [
+    {
+      "Code": "512690",
+      "Name": "酒ETF鹏华",
+      "Strategy": "macd0vol",
+      "Label": "6/12/4 v20\u003c35%",
+      "ISTotal": 0.5045713039354576,
+      "HoldTotal": -0.323864342946907
+    },
+    {
+      "Code": "510300",
+      "Name": "沪深300ETF华泰柏瑞",
+      "Strategy": "macd0vol",
+      "Label": "10/30/5 v20\u003c30%",
+      "ISTotal": 0.07637832669710876,
+      "HoldTotal": -0.3131978468255052
+    },
+    {
+      "Code": "512890",
+      "Name": "红利低波ETF华泰柏瑞",
+      "Strategy": "tech",
+      "Label": "RSI21 35/65",
+      "ISTotal": 0.7332468578244677,
+      "HoldTotal": 0.36882113021121365
+    },
+    {
+      "Code": "159915",
+      "Name": "创业板ETF易方达",
+      "Strategy": "macd0vol",
+      "Label": "6/20/5 v20\u003c30%",
+      "ISTotal": 0.1513656827894414,
+      "HoldTotal": -0.3737187467267882
+    },
+    {
+      "Code": "515880",
+      "Name": "通信ETF国泰",
+      "Strategy": "tread",
+      "Label": "8/6%/MA100",
+      "ISTotal": 0.547905358452359,
+      "HoldTotal": -0.02233175302442736
+    },
+    {
+      "Code": "515220",
+      "Name": "煤炭ETF国泰",
+      "Strategy": "tech",
+      "Label": "RSI6 25/75",
+      "ISTotal": 1.4977606190848403,
+      "HoldTotal": 0.8487067179193895
+    },
+    {
+      "Code": "513100",
+      "Name": "纳指ETF国泰",
+      "Strategy": "dualma",
+      "Label": "EMA25/EMA200",
+      "ISTotal": 0.5749811927037731,
+      "HoldTotal": 0.4157032549341666
+    },
+    {
+      "Code": "513500",
+      "Name": "标普500ETF博时",
+      "Strategy": "hold",
+      "Label": "长期持有",
+      "ISTotal": 0.4177812205006628,
+      "HoldTotal": 0.4177812205006628
+    },
+    {
+      "Code": "513030",
+      "Name": "德国ETF华安",
+      "Strategy": "dualma",
+      "Label": "EMA20/EMA80",
+      "ISTotal": 0.41243523681945593,
+      "HoldTotal": 0.1253914541379082
+    },
+    {
+      "Code": "513520",
+      "Name": "日经ETF华夏",
+      "Strategy": "macd0vol",
+      "Label": "8/21/5 v10\u003c35%",
+      "ISTotal": 0.2342675410942503,
+      "HoldTotal": 0.04531667660819094
+    },
+    {
+      "Code": "518880",
+      "Name": "黄金ETF华安",
+      "Strategy": "tech",
+      "Label": "WR20 -85/-15",
+      "ISTotal": 0.26912572398040346,
+      "HoldTotal": 0.18415779152027634
+    },
+    {
+      "Code": "161226",
+      "Name": "国投白银LOF",
+      "Strategy": "tech",
+      "Label": "BOLL15×1.5",
+      "ISTotal": 0.27186578842738074,
+      "HoldTotal": -0.22221352795781635
+    },
+    {
+      "Code": "501018",
+      "Name": "南方原油LOF",
+      "Strategy": "dualma",
+      "Label": "EMA8/EMA30",
+      "ISTotal": 1.2749288817817055,
+      "HoldTotal": 1.0186639635768961
+    }
+  ]
+}
