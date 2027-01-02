@@ -1,7 +1,7 @@
 {
-  "version": "v2027.01.05",
+  "version": "v2027.01.06",
   "locked_at": "2027-01-01",
   "review_after": "2027-12-31",
-  "hash": "ad860e2c4add403fa13e48346feee4c146da378c50fb88c9f0afe7afb91c5d4f",
+  "hash": "3980bd3a3c0cfe758365ae78855be96a5b3ef0affa736fa5ac1bf7269b98f696",
   "note": "滚动年度 walk-forward 单策略（2026-12-31 选参，用于 2027；10 只池、MH5/RN20/类别85-85-67/溢价3%）；2027-12-31 下一次重选。修改任何策略/组合参数后必须重新运行 -out 并更新版本号，CI 会校验一致性。"
 }
