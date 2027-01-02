@@ -49,6 +49,45 @@ function rollingVol(p){
   var step=Math.max(1,Math.round((n-1)/320));
   return v*Math.sqrt(244/step);
 }
+function heatCell(v,maxAbs){
+  if(!isNum(v)) return '<td style="background:#2b2e35;color:#8b909a">-</td>';
+  const a=Math.min(1,Math.pow(Math.abs(v)/Math.max(maxAbs,1e-9),0.6));
+  if(v>0) return '<td style="background:rgba(190,48,58,'+(0.25+0.65*a).toFixed(2)+');color:#fff">'+pct(v)+'</td>';
+  if(v<0) return '<td style="background:rgba(26,122,84,'+(0.25+0.65*a).toFixed(2)+');color:#fff">'+pct(v)+'</td>';
+  return '<td style="background:#34373f;color:#ddd">0.00%</td>';
+}
+function renderHeatmap(p){
+  const ms=p.monthly||[]; if(!ms.length) return '';
+  const years=Array.from(new Set(ms.map(function(r){return String(r.month).slice(0,4)}))).sort();
+  const byMonth={}; ms.forEach(function(r){byMonth[r.month]=r.strategy});
+  const yMap={}; (p.yearly||[]).forEach(function(y){yMap[String(y.year)]=y.strategy});
+  const ddMap=p.yearly_mdd||{};
+  const vals=[]; ms.forEach(function(r){if(isNum(r.strategy)) vals.push(Math.abs(r.strategy))});
+  const maxAbs=Math.max.apply(null,vals.concat([0.01]));
+  let html='<section class="card pf heat"><div class="heat-title">月度收益热力图</div> <span class="heat-sub">组合策略月度收益 · '+years[0]+'–'+years[years.length-1]+'</span><div class="heatwrap"><table><tr><th>月份</th>';
+  years.forEach(function(y){html+='<th>'+y+'</th>'});
+  html+='<th>月均</th></tr>';
+  for(let m=1;m<=12;m++){
+    const mm=(m<10?'0':'')+m; let sum=0,cnt=0; let cells='';
+    years.forEach(function(y){
+      const v=byMonth[y+'-'+mm];
+      if(isNum(v)){sum+=v;cnt++}
+      cells+=heatCell(v,maxAbs);
+    });
+    const avg=cnt?sum/cnt:NaN;
+    html+='<tr><td>'+(m===1?'1月':m+'月')+'</td>'+cells+'<td style="background:#3a3d45;color:#fff">'+(isNum(avg)?pct(avg):'-')+'</td></tr>';
+  }
+  // 全年
+  let ys=0,yc=0; let ycells='';
+  years.forEach(function(y){const v=yMap[y]; if(isNum(v)){ys+=v;yc++} ycells+=heatCell(v,maxAbs)});
+  html+='<tr class="total"><td>全年</td>'+ycells+'<td style="background:#3a3d45;color:#fff">'+(yc?pct(ys/yc):'-')+'</td></tr>';
+  // 最大回撤
+  let ds=0,dc=0; let dcells='';
+  years.forEach(function(y){const v=ddMap[y]; if(isNum(v)){ds+=v;dc++} dcells+=heatCell(v,maxAbs)});
+  html+='<tr class="dd"><td>最大回撤</td>'+dcells+'<td style="background:#3a3d45;color:#fff">'+(dc?pct(ds/dc):'-')+'</td></tr>';
+  html+='</table></div></section>';
+  return html;
+}
 function render(data, extras){
   extras=extras||{};
   var p=data.portfolio||{},m=p.metrics||{};
@@ -94,6 +133,7 @@ function render(data, extras){
     if(w.curve&&w.curve.dates&&w.curve.dates.length){s+='<canvas id="cv-wf" style="height:170px"></canvas>'}
   }
   s+='</section>';
+  s+=renderHeatmap(p);
   var pp=data.paper||{};
   s+='<section class="card pf"><div class="pfhead"><div class="pfname">2027 纸面表现</div><span class="pill">自动记录</span></div>';
   if(pp.status==='active'){var pm=pp.metrics||{};s+='<div class="muted" style="font-size:11px">区间 '+(pp.start_date||'')+' ~ '+(pp.end_date||'')+'（'+(pp.days||0)+' 日）</div><div class="tiles">'+tile('策略年化',pct(pm.cagr),clsPct(pm.cagr))+tile('基准年化',pct(pm.bench_cagr),clsPct(pm.bench_cagr))+tile('最大回撤',pct(pm.mdd)+' / '+pct(pm.bench_mdd),'muted',true)+tile('夏普',num(pm.sharpe,2)+' / '+num(pm.bench_sharpe,2),'muted')+'</div>';}

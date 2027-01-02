@@ -204,6 +204,7 @@ type PortfolioResult struct {
 	Days             int                    `json:"days"`
 	Metrics          Metrics                `json:"metrics"`
 	Yearly           []YearRow              `json:"yearly"`
+	YearlyMDD        map[int]float64        `json:"yearly_mdd,omitempty"`
 	Monthly          []MonthRow             `json:"monthly"`
 	MonthWins        int                    `json:"month_wins"`
 	MonthTotal       int                    `json:"month_total"`
@@ -1064,10 +1065,33 @@ func RunPortfolio(cfg PortfolioConfig) (*PortfolioResult, error) {
 	m := ComputeMetrics(res, cfg.Cash)
 	ys := YearlyReturns(res)
 	months := MonthlyReturns(res)
+	// 分年度最大回撤（年内峰值起算）。
+	ymdd := map[int]float64{}
+	curY, peakY := 0, 0.0
+	for i, d := range dates {
+		y := 0
+		if len(d) >= 4 {
+			for _, ch := range d[:4] {
+				y = y*10 + int(ch-'0')
+			}
+		}
+		if y != curY {
+			curY = y
+			peakY = nav[i]
+		}
+		if nav[i] > peakY {
+			peakY = nav[i]
+		}
+		if peakY > 0 {
+			if dd := nav[i]/peakY - 1; dd < ymdd[y] {
+				ymdd[y] = dd
+			}
+		}
+	}
 
 	out := &PortfolioResult{
 		Start: dates[0], End: dates[len(dates)-1], Days: len(dates),
-		Metrics: m, Yearly: ys, Monthly: months, StateSeries: states,
+		Metrics: m, Yearly: ys, YearlyMDD: ymdd, Monthly: months, StateSeries: states,
 		VolTarget: cfg.VolTarget, UseRegime: cfg.UseRegime,
 		WeightMode: cfg.WeightMode, RankMode: cfg.RankMode, RankN: cfg.RankN,
 	}

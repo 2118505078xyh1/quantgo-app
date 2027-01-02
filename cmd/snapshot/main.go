@@ -100,7 +100,7 @@ func publicSnapshot(snap quant.Snapshot) map[string]any {
 	delete(m, "assets")
 	delete(m, "source_checks")
 	if p, ok := m["portfolio"].(map[string]any); ok {
-		for _, k := range []string{"weights", "state", "state_text", "budget", "vol_target", "use_regime", "weight_mode", "rank_mode", "rank_n", "max_holdings", "holdings", "monthly", "state_series", "trades", "turnover"} {
+		for _, k := range []string{"weights", "state", "state_text", "budget", "vol_target", "use_regime", "weight_mode", "rank_mode", "rank_n", "max_holdings", "holdings", "state_series", "trades", "turnover"} {
 			delete(p, k)
 		}
 		if legs, ok := p["legs"].([]any); ok {

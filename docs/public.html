@@ -45,6 +45,17 @@ th,td{padding:4px 5px;border-bottom:1px solid var(--line-soft);text-align:right;
 th:first-child,td:first-child{text-align:left}
 th{color:var(--muted);font-weight:600}
 .yeargrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;margin-top:6px}
+.heat{background:#17181c;color:#e8e8ea;border-color:#2c2e35}
+.heat .pfname{color:#fff}
+.heat .heat-sub{color:#a9adb6;font-size:11px;margin-top:2px}
+.heat-title{font-family:var(--serif);font-size:22px;font-weight:700;color:#fff;padding-bottom:4px;border-bottom:3px solid #c0392b;display:inline-block;margin-bottom:8px}
+.heatwrap{overflow-x:auto}
+.heat table{width:100%;border-collapse:separate;border-spacing:2px;font-size:12px;margin-top:4px;font-variant-numeric:tabular-nums}
+.heat th{background:#2a2d34;color:#f0f0f2;font-weight:600;text-align:center;padding:5px 4px;border:none;border-radius:2px;white-space:nowrap}
+.heat td{text-align:center;padding:5px 4px;border:none;border-radius:2px;color:#fff;font-weight:600;min-width:46px;white-space:nowrap}
+.heat td:first-child,.heat th:first-child{background:#2a2d34;color:#f0f0f2;text-align:left;padding-left:8px;min-width:52px}
+.heat tr.total td{font-weight:700}
+.heat tr.dd td{font-weight:700}
 .ycard{background:var(--tile);border:1px solid var(--line-soft);border-radius:4px;padding:6px 8px}
 .ytitle{font-size:11px;color:var(--muted);margin-bottom:2px}
 .loading{color:var(--muted);padding:40px 0;text-align:center;grid-column:1/-1}
