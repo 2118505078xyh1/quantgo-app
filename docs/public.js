@@ -50,11 +50,11 @@ function rollingVol(p){
   return v*Math.sqrt(244/step);
 }
 function heatCell(v,maxAbs){
-  if(!isNum(v)) return '<td style="background:#2b2e35;color:#8b909a">-</td>';
+  if(!isNum(v)) return '<td style="background:#f3f1ea;color:#9aa0a6">-</td>';
   const a=Math.min(1,Math.pow(Math.abs(v)/Math.max(maxAbs,1e-9),0.6));
-  if(v>0) return '<td style="background:rgba(190,48,58,'+(0.25+0.65*a).toFixed(2)+');color:#fff">'+pct(v)+'</td>';
-  if(v<0) return '<td style="background:rgba(26,122,84,'+(0.25+0.65*a).toFixed(2)+');color:#fff">'+pct(v)+'</td>';
-  return '<td style="background:#34373f;color:#ddd">0.00%</td>';
+  if(v>0){const al=0.10+0.72*a;const fg=al>0.55?'#fff':'#7a2018';return '<td style="background:rgba(192,57,43,'+al.toFixed(2)+');color:'+fg+'">'+pct(v)+'</td>'}
+  if(v<0){const al=0.10+0.72*a;const fg=al>0.55?'#fff':'#155c3b';return '<td style="background:rgba(30,126,79,'+al.toFixed(2)+');color:'+fg+'">'+pct(v)+'</td>'}
+  return '<td style="background:#eeeae0;color:#6b7280">0.00%</td>';
 }
 function renderHeatmap(p){
   const ms=p.monthly||[]; if(!ms.length) return '';
@@ -75,16 +75,16 @@ function renderHeatmap(p){
       cells+=heatCell(v,maxAbs);
     });
     const avg=cnt?sum/cnt:NaN;
-    html+='<tr><td>'+(m===1?'1月':m+'月')+'</td>'+cells+'<td style="background:#3a3d45;color:#fff">'+(isNum(avg)?pct(avg):'-')+'</td></tr>';
+    html+='<tr><td>'+(m===1?'1月':m+'月')+'</td>'+cells+'<td style="background:#efece3;color:#3d4652">'+(isNum(avg)?pct(avg):'-')+'</td></tr>';
   }
   // 全年
   let ys=0,yc=0; let ycells='';
   years.forEach(function(y){const v=yMap[y]; if(isNum(v)){ys+=v;yc++} ycells+=heatCell(v,maxAbs)});
-  html+='<tr class="total"><td>全年</td>'+ycells+'<td style="background:#3a3d45;color:#fff">'+(yc?pct(ys/yc):'-')+'</td></tr>';
+  html+='<tr class="total"><td>全年</td>'+ycells+'<td style="background:#efece3;color:#3d4652">'+(yc?pct(ys/yc):'-')+'</td></tr>';
   // 最大回撤
   let ds=0,dc=0; let dcells='';
   years.forEach(function(y){const v=ddMap[y]; if(isNum(v)){ds+=v;dc++} dcells+=heatCell(v,maxAbs)});
-  html+='<tr class="dd"><td>最大回撤</td>'+dcells+'<td style="background:#3a3d45;color:#fff">'+(dc?pct(ds/dc):'-')+'</td></tr>';
+  html+='<tr class="dd"><td>最大回撤</td>'+dcells+'<td style="background:#efece3;color:#3d4652">'+(dc?pct(ds/dc):'-')+'</td></tr>';
   html+='</table></div></section>';
   return html;
 }
