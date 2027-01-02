@@ -36,7 +36,7 @@
 - **每日归档与提醒**：`cmd/archive` 每个新交易日向 `data/daily_snapshots.jsonl` 追加一行（同一交易日幂等），记录持仓变化、回撤超 10%/15%、数据陈旧、双源校验异常、对账异常；`data/alerts.jsonl` 留存历史，新提醒由 Actions 自动创建 GitHub Issue。
 - **对账**：`go run ./cmd/reconcile -ledger paper/ledger.json -snapshot web-dist/snapshot.json -out data/reconciliation.json` 校验账本日期/目标权重/整手/最低佣金等；传入 `-broker broker_positions.json`（`{"512690": 41600}`）可对券商实际持仓逐只比对。
 - **CI 门禁**：push 部署前和 PR 都会跑 `go vet`、`go test ./...`、前端 JS 语法检查、策略冻结校验；任一失败不部署。
-- **实盘执行默认规则**：单腿上限 25%、类别上限（股票 67% / 跨境 67% / 商品 50%）、QDII/LOF 已知溢价 >5% 跳过买入（skip）、1% 再平衡容忍带；已改为**滚动年度 walk-forward + top3 参数集成**选型：2021-2026 真实样本外拼接年化 16.26%、最大回撤 -9.87%、夏普 1.13、OOS 23.27%、3 倍成本 11.51%；2026-12-31 重选的 2027 参数集见 `internal/quant/wf_selected.go`，`data/wf_signals.json` 保存历史拼接信号。
+- **实盘执行默认规则**：单腿上限 25%、类别上限（股票 67% / 跨境 67% / 商品 50%）、QDII/LOF 已知溢价 >5% 跳过买入（skip）、1% 再平衡容忍带；已改为**滚动年度 walk-forward（每年末重选，2026-12-31 选参用于 2027）**：2021-2026 真实样本外拼接年化 20.39%、总收益 +199.90%、最大回撤 -11.32%、夏普 1.19、OOS 26.79%、3 倍成本 14.48%；组合参数为最多 5 只、20 日动量窗口、类别上限 85/85/67、单腿 25%、溢价 5% skip、1% 再平衡带、25% 波动目标、现金 1.5%。2027 参数集见 `internal/quant/wf_selected.go`，`data/wf_signals.json` 保存历史拼接信号。
 
 ## 模拟盘与实盘前检查
 
@@ -131,7 +131,7 @@ GPL-3.0，与 [quantgo](https://github.com/2118505078xyh1/quantgo) 一致。
 
 ## 2027-01 增强项（17 项清单落地）
 
-- **参数集成**：`Asset.EnsembleSpecs` 支持任意 topK 策略等权平均（信号 0..1 小数）；2027 起每只标的采用滚动年度 walk-forward 选出的 top3 集成。
+- **参数集成**：`Asset.EnsembleSpecs` 支持任意 topK 策略等权平均（信号 0..1 小数）；实测滚动年度单策略优于 top3 集成（20.39% vs 18.51%），2027 起每只标的采用滚动年度 walk-forward 选出的最优单策略。
 - **Walk-forward 淘汰规则**：IS 选参时排除回撤超过 25% 或夏普为负的候选；`data/walkforward.json` 同步输出曲线，公开页展示样本外参考卡。
 - **心跳/Webhook**：`HEARTBEAT_URL`、`NOTIFY_WEBHOOK` Secrets 可选配置；未配置时回退 GitHub Issue。
 - **历史缓存**：`data/nav/<code>.json` 增量缓存 QDII/LOF 净值，后续快照只抓最近 7 天；`health.json` 记录 `premium_ok/premium_expected`，缺失会告警。

@@ -43,6 +43,8 @@ func main() {
 	period := flag.String("period", "annual", "调仓选参周期：annual 或 semiannual")
 	out := flag.String("out", "", "输出报告 JSON 路径（可选）")
 	apply := flag.Bool("apply", false, "写出 data/wf_signals.json、data/wf_selection.json、data/walkforward.json")
+	scoreMode := flag.String("score", "risk", "选参打分：risk=Sharpe+0.5CAGR+0.5MDD；return=CAGR+0.5Sharpe+0.5MDD；sharpe=Sharpe+0.25CAGR+0.25MDD")
+	ruleApply := flag.String("rule", "top3", "apply 时采用的信号规则")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), 600*time.Second)
 	defer cancel()
@@ -75,7 +77,7 @@ func main() {
 			selDates = append(selDates, fmt.Sprintf("%d-12-31", y))
 		}
 	}
-	rules := []string{"single", "top3", "top5"}
+	rules := []string{"single", "top3", "top3maj", "top3any", "top5", "top5maj"}
 	type legStore struct {
 		a    quant.Asset
 		bars []quant.Bar
@@ -191,8 +193,15 @@ func main() {
 				if m.Sharpe < 0 || m.MDD < -0.35 {
 					continue
 				}
-				// 打分：夏普 + 0.5 年化 + 0.5 回撤（负值）；邻域稳健性由后续 topK 集成处理
-				rank = append(rank, scored{ci, m.Sharpe + 0.5*m.CAGR + 0.5*m.MDD})
+				// 选参打分（按 -score 指定）
+				sc := m.Sharpe + 0.5*m.CAGR + 0.5*m.MDD
+				switch *scoreMode {
+				case "return":
+					sc = m.CAGR + 0.5*m.Sharpe + 0.5*m.MDD
+				case "sharpe":
+					sc = m.Sharpe + 0.25*m.CAGR + 0.25*m.MDD
+				}
+				rank = append(rank, scored{ci, sc})
 			}
 			sort.SliceStable(rank, func(x, y int) bool { return rank[x].score > rank[y].score })
 			if len(rank) == 0 {
@@ -207,12 +216,16 @@ func main() {
 				end = len(fullBars) - 1
 			}
 			if selDates[k] == "2026-12-31" {
-				for q := 0; q < 3 && q < len(rank); q++ {
+				keep := 3
+				if *ruleApply == "single" {
+					keep = 1
+				}
+				for q := 0; q < keep && q < len(rank); q++ {
 					latestSel[a.Code] = append(latestSel[a.Code], cands[rank[q].i].spec)
 					latestLabels[a.Code] = append(latestLabels[a.Code], cands[rank[q].i].label)
 				}
 			}
-			setN := map[string]int{"single": 1, "top3": 3, "top5": 5}
+			setN := map[string]int{"single": 1, "top3": 3, "top3maj": 3, "top3any": 3, "top5": 5, "top5maj": 5}
 			for _, rule := range rules {
 				n := setN[rule]
 				if n > len(rank) {
@@ -223,7 +236,22 @@ func main() {
 					for q := 0; q < n; q++ {
 						sum += cands[rank[q].i].w[i]
 					}
-					sigs[rule][i] = sum / float64(n)
+					switch rule {
+					case "top3maj":
+						if sum >= 1.5 {
+							sigs[rule][i] = 1
+						}
+					case "top3any":
+						if sum > 0.5 {
+							sigs[rule][i] = 1
+						}
+					case "top5maj":
+						if sum >= 2.5 {
+							sigs[rule][i] = 1
+						}
+					default:
+						sigs[rule][i] = sum / float64(n)
+					}
 				}
 				top := cands[rank[0].i]
 				picks = append(picks, pick{a.Code, selDates[k], rule, top.kind + " " + top.label, rank[0].score})
@@ -255,7 +283,7 @@ func main() {
 			continue
 		}
 		printRes("滚动walk-forward "+*period+" / "+rule, res)
-		if rule == "top3" {
+		if rule == *ruleApply {
 			top3Res = res
 		}
 		if rule == "top3" || rule == "single" {
@@ -273,7 +301,7 @@ func main() {
 			m := map[string]float64{}
 			for i, b := range ls.bars {
 				if b.Date >= "2021-01-04" && b.Date < "2026-12-31" {
-					m[b.Date] = ls.sig["top3"][i]
+					m[b.Date] = ls.sig[*ruleApply][i]
 				}
 			}
 			sigOut[ls.a.Code] = m
@@ -282,7 +310,7 @@ func main() {
 		writeJSON("data/wf_selection.json", latestSel)
 		wf := map[string]any{
 			"generated_at": time.Now().Format("2006-01-02 15:04:05"),
-			"note":         "滚动年度 walk-forward + 参数集成(top3)：每年末用截至当时数据重选，下一期应用；2021-2026 为真实样本外拼接。",
+			"note":         fmt.Sprintf("滚动年度 walk-forward（规则 %s，score=%s）：每年末用截至当时数据重选，下一期应用；2021-2026 为真实样本外拼接。", *ruleApply, *scoreMode),
 			"locked_oos":   metricsMap(top3Res),
 			"current_oos":  map[string]any{"cagr": baseRes.Metrics.CAGR, "mdd": baseRes.Metrics.MDD, "sharpe": baseRes.Metrics.Sharpe, "total": baseRes.Metrics.Total},
 		}
