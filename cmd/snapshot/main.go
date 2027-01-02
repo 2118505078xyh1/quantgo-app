@@ -47,19 +47,25 @@ func main() {
 	}
 	snap := quant.BuildSnapshot(raw)
 	quant.EnrichMarketData(ctx, &snap, raw)
-	badChecks := 0
+	badChecks, failedChecks := 0, 0
 	for _, c := range snap.SourceChecks {
-		if !c.OK {
-			badChecks++
-			fmt.Fprintf(os.Stderr, "数据源校验异常 %s: %+v\n", c.Code, c)
+		if c.OK {
+			continue
 		}
+		if c.Error != "" {
+			failedChecks++
+			fmt.Fprintf(os.Stderr, "第二数据源暂不可用 %s: %s\n", c.Code, c.Error)
+			continue
+		}
+		badChecks++
+		fmt.Fprintf(os.Stderr, "数据源校验异常 %s: %+v\n", c.Code, c)
 	}
 	if len(snap.SourceChecks) > 0 {
-		fmt.Printf("双源校验：%d/%d 通过（新浪日线 vs 腾讯前复权日线）\n", len(snap.SourceChecks)-badChecks, len(snap.SourceChecks))
+		fmt.Printf("双源校验：%d/%d 通过，%d 只第二数据源暂不可用，%d 只不一致\n", len(snap.SourceChecks)-badChecks-failedChecks, len(snap.SourceChecks), failedChecks, badChecks)
 	}
 	if *healthOut != "" {
 		health := map[string]any{
-			"assets": len(snap.Assets), "source_checks_total": len(snap.SourceChecks), "source_checks_bad": badChecks,
+			"assets": len(snap.Assets), "source_checks_total": len(snap.SourceChecks), "source_checks_bad": badChecks, "source_checks_failed": failedChecks,
 			"premium_expected": quant.ExpectedPremiumAssets(raw), "premium_ok": premiumOK,
 			"latest_date": snap.Portfolio.End, "generated_at": time.Now().Format("2006-01-02 15:04:05"),
 		}
