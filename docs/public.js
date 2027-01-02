@@ -114,7 +114,7 @@ function render(data, extras){
     '<span class="pill">平均两两相关 '+num(p.correlation,3)+'</span>'+
     (p.month_total>0?'<span class="pill">月度胜率 '+num(p.month_wins/p.month_total*100,1)+'%</span>':'')+
     (isNum(rv)?'<span class="pill">滚动波动约 '+pct(rv)+'</span>':'')+'</div>'+
-    '<div class="muted" style="font-size:11px">区间 '+(p.start||'')+' ~ '+(p.end||'')+'（'+(p.days||0)+' 日）'+(cats?'　类别暴露：'+cats:'')+'</div>'+
+    '<div class="muted" style="font-size:11px">区间 '+(p.start||'')+' ~ '+(p.end||'')+'（'+(p.days||0)+' 日）· 基准 = 纳指ETF 513100 买入持有'+(cats?'　类别暴露：'+cats:'')+'</div>'+
     '<div class="tiles">'+
     tile('策略年化',pct(m.cagr),clsPct(m.cagr))+
     tile('基准年化',pct(m.bench_cagr),clsPct(m.bench_cagr))+

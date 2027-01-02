@@ -167,6 +167,8 @@ type PortfolioConfig struct {
 	CategoryLimits map[string]float64
 	// CashYield 现金年化收益率（默认 1.5%，按 244 日每日复利计入现金）。
 	CashYield float64
+	// BenchmarkCode 基准标的代码（默认 513100 纳指ETF买入持有）；找不到时回退等权持有全部标的。
+	BenchmarkCode string
 }
 
 // PortfolioLegResult 单腿在组合里的状态与绩效。
@@ -939,6 +941,17 @@ func pfSimulate(cfg PortfolioConfig, legs []*pfLegData, dates []string) (nav, be
 	if n > 0 {
 		for li, p := range legs {
 			legPnL[li] += float64(shares[li]) * p.bars[n-1].Close
+		}
+	}
+	// 外部基准（默认纳指 ETF 513100 买入持有）；缺失时保留等权持有基准。
+	if cfg.BenchmarkCode != "" {
+		for _, p := range legs {
+			if p.code == cfg.BenchmarkCode && len(p.bars) == n && n > 0 && p.bars[0].Close > 0 {
+				for i := 0; i < n; i++ {
+					bench[i] = cash * p.bars[i].Close / p.bars[0].Close
+				}
+				break
+			}
 		}
 	}
 	// 最新收盘后的下一交易日目标权重（不参与回测撮合，只用于展示与模拟盘次日委托）。

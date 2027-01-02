@@ -47,6 +47,7 @@ type portfolioSpec struct {
 	MaxPremium     float64            `json:"max_premium"`
 	PremiumMode    string             `json:"premium_mode"`
 	CashYield      float64            `json:"cash_yield"`
+	BenchmarkCode  string             `json:"benchmark_code"`
 	UseRegime      bool               `json:"use_regime"`
 }
 
@@ -80,7 +81,7 @@ func current() frozen {
 		})
 	}
 	return frozen{
-		Version:     "v2027.01.04",
+		Version:     "v2027.01.05",
 		LockedAt:    "2027-01-01",
 		ReviewAfter: "2027-12-31",
 		Note:        "滚动年度 walk-forward 单策略（2026-12-31 选参，用于 2027；10 只池、MH5/RN20/类别85-85-67/溢价3%）；2027-12-31 下一次重选。修改任何策略/组合参数后必须重新运行 -out 并更新版本号，CI 会校验一致性。",
@@ -89,7 +90,7 @@ func current() frozen {
 			MaxHoldings: cfg.MaxHoldings, RankN: cfg.RankN, WeightMode: cfg.WeightMode, RankMode: cfg.RankMode,
 			RenormHoldings: cfg.RenormHoldings, VolTarget: cfg.VolTarget, RebalanceBand: cfg.RebalanceBand,
 			MaxLegWeight: cfg.MaxLegWeight, CategoryLimits: cfg.CategoryLimits, MaxPremium: cfg.MaxPremium,
-			PremiumMode: cfg.PremiumMode, CashYield: cfg.CashYield, UseRegime: cfg.UseRegime,
+			PremiumMode: cfg.PremiumMode, CashYield: cfg.CashYield, BenchmarkCode: cfg.BenchmarkCode, UseRegime: cfg.UseRegime,
 		},
 	}
 }

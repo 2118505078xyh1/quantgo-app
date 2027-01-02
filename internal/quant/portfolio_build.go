@@ -33,7 +33,8 @@ func DefaultPortfolioConfig() PortfolioConfig {
 		CategoryLimits: map[string]float64{"股票": 0.85, "跨境": 0.85, "商品": 0.67},
 		MaxPremium:     0.03, // QDII/LOF 已知溢价 >3% 时跳过买入（已有持仓不强制卖出）
 		PremiumMode:    "skip",
-		CashYield:      0.015, // 现金年化 1.5% 计入（货币基金/逆回购近似）
+		CashYield:      0.015,    // 现金年化 1.5% 计入（货币基金/逆回购近似）
+		BenchmarkCode:  "513100", // 基准：纳指 ETF 513100 买入持有
 		Cash:           DefaultOptions(false).Cash,
 	}
 }
