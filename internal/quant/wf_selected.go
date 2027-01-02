@@ -33,11 +33,6 @@ var wfSpecs2027 = map[string][]StrategySpec{
 			Strategy: "tech", Tech: &TechParams{Rule: "rsi", A: 21, B: 0, C: 35, D: 65},
 		},
 	},
-	"513030": {
-		{
-			Strategy: "tech", Tech: &TechParams{Rule: "rsi", A: 14, B: 0, C: 20, D: 80},
-		},
-	},
 	"513100": {
 		{
 			Strategy: "tread", Tread: &TREADParams{EntryN: 15, TrailPct: 0.04, MaN: 50},
@@ -48,19 +43,9 @@ var wfSpecs2027 = map[string][]StrategySpec{
 			Strategy: "tread", Tread: &TREADParams{EntryN: 12, TrailPct: 0.04, MaN: 0},
 		},
 	},
-	"513520": {
-		{
-			Strategy: "tread", Tread: &TREADParams{EntryN: 20, TrailPct: 0.05, MaN: 50},
-		},
-	},
 	"515220": {
 		{
 			Strategy: "tech", Tech: &TechParams{Rule: "cci", A: 20, B: 0, C: -150, D: 150},
-		},
-	},
-	"515880": {
-		{
-			Strategy: "tech", Tech: &TechParams{Rule: "supertrend", A: 20, B: 0, C: 3.5, D: 0},
 		},
 	},
 	"518880": {

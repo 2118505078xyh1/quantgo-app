@@ -181,3 +181,14 @@ func FetchPremiumsCached(ctx context.Context, client *http.Client, raw *RawData,
 	}
 	return covered
 }
+
+// ExpectedPremiumAssets 返回当前研究池中需要溢价数据（QDII/LOF）的标的数量。
+func ExpectedPremiumAssets(raw RawData) int {
+	n := 0
+	for _, code := range premiumFundCodes {
+		if len(raw.Daily[code]) > 0 {
+			n++
+		}
+	}
+	return n
+}

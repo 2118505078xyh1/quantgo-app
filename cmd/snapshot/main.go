@@ -60,7 +60,7 @@ func main() {
 	if *healthOut != "" {
 		health := map[string]any{
 			"assets": len(snap.Assets), "source_checks_total": len(snap.SourceChecks), "source_checks_bad": badChecks,
-			"premium_expected": 6, "premium_ok": premiumOK,
+			"premium_expected": quant.ExpectedPremiumAssets(raw), "premium_ok": premiumOK,
 			"latest_date": snap.Portfolio.End, "generated_at": time.Now().Format("2006-01-02 15:04:05"),
 		}
 		if hb, herr := json.MarshalIndent(health, "", "  "); herr == nil {

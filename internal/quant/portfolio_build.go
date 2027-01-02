@@ -13,7 +13,7 @@ import (
 //   - 组合年化波动目标 25%：用截至前一日的组合收益波动计算缩放，波动超过 25% 时按比例降仓；
 //   - 再平衡容忍带 1%：已持有腿的权重漂移不超过 1 个百分点时不调仓，新进/退出立即执行；
 //   - 集中度：单腿 ≤25%，股票 ≤85%、跨境 ≤85%、商品 ≤67%；
-//   - 溢价过滤：QDII/LOF 开盘前已知溢价 >5% 时跳过买入（skip 模式，不强制卖出）；
+//   - 溢价过滤：QDII/LOF 开盘前已知溢价 >3% 时跳过买入（skip 模式，不强制卖出）；
 //   - 状态层 UseRegime 仍关闭。
 func DefaultPortfolioConfig() PortfolioConfig {
 	return PortfolioConfig{
@@ -31,7 +31,7 @@ func DefaultPortfolioConfig() PortfolioConfig {
 		RebalanceBand:  0.01, // 持仓权重漂移 ≤1 个百分点不调仓，降低碎单与最低佣金消耗
 		MaxLegWeight:   0.25, // 单腿上限 25%，避免信号不足时仓位过度集中
 		CategoryLimits: map[string]float64{"股票": 0.85, "跨境": 0.85, "商品": 0.67},
-		MaxPremium:     0.05, // QDII/LOF 已知溢价 >5% 时跳过买入（已有持仓不强制卖出）
+		MaxPremium:     0.03, // QDII/LOF 已知溢价 >3% 时跳过买入（已有持仓不强制卖出）
 		PremiumMode:    "skip",
 		CashYield:      0.015, // 现金年化 1.5% 计入（货币基金/逆回购近似）
 		Cash:           DefaultOptions(false).Cash,
