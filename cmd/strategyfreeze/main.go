@@ -81,7 +81,7 @@ func current() frozen {
 		})
 	}
 	return frozen{
-		Version:     "v2027.01.06",
+		Version:     "v2027.01.07",
 		LockedAt:    "2027-01-01",
 		ReviewAfter: "2027-12-31",
 		Note:        "滚动年度 walk-forward 单策略（2026-12-31 选参，用于 2027；10 只池、MH5/RN20/类别85-85-67/溢价3%）；2027-12-31 下一次重选。修改任何策略/组合参数后必须重新运行 -out 并更新版本号，CI 会校验一致性。",

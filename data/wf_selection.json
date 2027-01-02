@@ -1,11 +1,13 @@
 {
   "159915": [
     {
-      "strategy": "tread",
-      "tread": {
-        "EntryN": 30,
-        "TrailPct": 0.08,
-        "MaN": 0
+      "strategy": "tech",
+      "tech": {
+        "Rule": "vol",
+        "A": 30,
+        "B": 30,
+        "C": 0.8,
+        "D": 0
       }
     }
   ],

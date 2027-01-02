@@ -5,7 +5,7 @@ package quant
 var wfSpecs2027 = map[string][]StrategySpec{
 	"159915": {
 		{
-			Strategy: "tread", Tread: &TREADParams{EntryN: 30, TrailPct: 0.08, MaN: 0},
+			Strategy: "tech", Tech: &TechParams{Rule: "vol", A: 30, B: 30, C: 0.8, D: 0},
 		},
 	},
 	"161226": {

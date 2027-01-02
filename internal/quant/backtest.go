@@ -21,7 +21,7 @@ type Options struct {
 // DefaultOptions 默认 ETF 成本与规则；t1 对股票型 ETF 为 true，对跨境 ETF 为 false。
 func DefaultOptions(t1 bool) Options {
 	return Options{
-		Cash: 10_000, Commission: 0.00025, MinCommission: 5, Slippage: 0.00025,
+		Cash: 10_000, Commission: 0.0001, MinCommission: 0.1, Slippage: 0.00025,
 		ImpactCoeff: 0.1, Lot: 100, LimitPct: 0.10, VolumeLimitPct: 0.10, T1: t1,
 	}
 }

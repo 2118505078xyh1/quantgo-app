@@ -20,7 +20,7 @@
   go run ./cmd/strategyfreeze -out data/strategy_manifest.json
   # 修改 cmd/strategyfreeze/main.go 中的版本号与 locked_at/review_after，再提交
   ```
-  当前版本 `v2027.01.06`（滚动年度 walk-forward 单策略，10 只池，2026-12-31 选参用于 2027），复核日期 2027-12-31；每年末用 `go run ./cmd/wfselect -period annual -rule single -apply` 重选并重新生成 `internal/quant/wf_selected.go` 与冻结清单。
+  当前版本 `v2027.01.07`（滚动年度 walk-forward 单策略，10 只池，2026-12-31 选参用于 2027），复核日期 2027-12-31；每年末用 `go run ./cmd/wfselect -period annual -rule single -apply` 重选并重新生成 `internal/quant/wf_selected.go` 与冻结清单。
 - **重置模拟盘账本**：
   ```sh
   go run ./cmd/paper -reset -cash 10000 -ledger paper/ledger.json

@@ -152,11 +152,11 @@ func targetWeights(raw quant.RawData, date string) (map[string]float64, error) {
 	return out, nil
 }
 
-// 与回测一致的 ETF 成本/规则（整手、佣金最低 5 元免印花税、滑点 0.025%、冲击 0.1、量限 10%、±10% 涨跌停）
+// 与回测一致的 ETF 成本/规则（整手、佣金万1最低 0.1 元免印花税、滑点 0.025%、冲击 0.1、量限 10%、±10% 涨跌停）
 const (
 	lot         = 100
-	commission  = 0.00025
-	minComm     = 5.0
+	commission  = 0.0001
+	minComm     = 0.1
 	slippage    = 0.00025
 	impactCoeff = 0.1
 	volLimitPct = 0.10

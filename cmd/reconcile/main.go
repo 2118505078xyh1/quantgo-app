@@ -133,8 +133,8 @@ func main() {
 			if tr.Shares <= 0 || tr.Shares%100 != 0 || tr.Price <= 0 {
 				rep.Issues = append(rep.Issues, fmt.Sprintf("成交记录异常 %s %s %d股 @ %.4f", day.Date, tr.Code, tr.Shares, tr.Price))
 			}
-			if tr.Fee < 5-1e-6 {
-				rep.Issues = append(rep.Issues, fmt.Sprintf("佣金低于最低 5 元 %s %s：%.2f", day.Date, tr.Code, tr.Fee))
+			if tr.Fee < 0.1-1e-6 {
+				rep.Issues = append(rep.Issues, fmt.Sprintf("佣金低于最低 0.1 元 %s %s：%.3f", day.Date, tr.Code, tr.Fee))
 			}
 		}
 	}
